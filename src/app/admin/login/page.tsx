@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentStaff } from "@/lib/request";
 import { staffLogin } from "../actions";
@@ -13,13 +14,14 @@ const ERRORS: Record<string, string> = {
   locked: "Too many incorrect codes. Sign in again.",
 };
 
-export default async function AdminLogin({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
+export default async function AdminLogin({ searchParams }: { searchParams: Promise<{ e?: string; ok?: string }> }) {
   if (await currentStaff()) redirect("/admin");
-  const { e } = await searchParams;
+  const { e, ok } = await searchParams;
   return (
     <>
       <h1>Committee sign-in</h1>
       <p className="muted">For Electoral Committee members and authorised administrators only.</p>
+      {ok === "reset" && <div className="alert ok" role="status">Your password has been set. Sign in with it now.</div>}
       {e && ERRORS[e] && <div className="alert bad" role="alert">{ERRORS[e]}</div>}
       <form action={staffLogin} className="card" style={{ maxWidth: 480 }}>
         <label htmlFor="email">Email</label>
@@ -28,6 +30,7 @@ export default async function AdminLogin({ searchParams }: { searchParams: Promi
         <input id="password" name="password" type="password" autoComplete="current-password" required />
         <div className="actions"><button className="btn primary" type="submit">Continue</button></div>
       </form>
+      <p className="small">First time here, or forgotten your password? <Link href="/admin/reset">Set or reset your password</Link>.</p>
     </>
   );
 }

@@ -153,3 +153,52 @@ export async function changePassword(fd: FormData) {
   });
   redirect("/admin/password?ok=1");
 }
+
+// ── Set or reset a password with a code sent to the staff member's own email ──
+const RESET_COOKIE = "mp_staff_reset";
+
+export async function startPasswordReset(fd: FormData) {
+  const org = await getOrg();
+  const ip = await clientIp();
+  const email = String(fd.get("email") ?? "").trim().toLowerCase().slice(0, 200);
+  const [u] = await sql<{ id: string; email: string; full_name: string }[]>`
+    select id, email, full_name from staff_users where organisation_id = ${org.id} and lower(email) = ${email} and is_active`;
+  if (u) {
+    const r = await requestOtp(org, { type: "staff", id: u.id, email: u.email, phone: null, displayName: u.full_name }, ip, sql, "password_reset");
+    if (r.ok) {
+      (await cookies()).set(RESET_COOKIE, r.challengeId, {
+        httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/admin", maxAge: 600,
+      });
+    } else if (r.reason === "rate_limited") redirect("/admin/reset?e=rate_limited");
+  } else {
+    await audit({ organisationId: org.id, actorType: "system", action: "admin.reset_unknown_email", ip, detail: { email } });
+  }
+  // Same response whether or not the address has an account.
+  redirect("/admin/reset/verify");
+}
+
+export async function completePasswordReset(fd: FormData) {
+  const org = await getOrg();
+  const ip = await clientIp();
+  const jar = await cookies();
+  const challengeId = jar.get(RESET_COOKIE)?.value;
+  const next = String(fd.get("next") ?? "");
+  if (next.length < 12) redirect("/admin/reset/verify?e=short");
+  if (next !== String(fd.get("confirm") ?? "")) redirect("/admin/reset/verify?e=mismatch");
+  if (!challengeId) redirect("/admin/reset?e=expired");
+  const r = await verifyOtp(org.id, challengeId, String(fd.get("code") ?? ""), ip, "password_reset");
+  if (!r.ok) {
+    if (r.reason === "invalid") redirect("/admin/reset/verify?e=invalid");
+    jar.delete(RESET_COOKIE);
+    redirect(`/admin/reset?e=${r.reason}`);
+  }
+  if (r.subjectType !== "staff") redirect("/admin/reset?e=expired");
+  await sql.begin(async (tx) => {
+    await tx`update staff_users set password_hash = ${await bcrypt.hash(next, 12)}, password_changed_at = now()
+             where id = ${r.subjectId} and organisation_id = ${org.id}`;
+    await tx`update sessions set revoked_at = now() where subject_type = 'staff' and subject_id = ${r.subjectId} and revoked_at is null`;
+    await audit({ organisationId: org.id, actorType: "staff", actorId: r.subjectId, action: "staff.password_reset", ip }, tx);
+  });
+  jar.delete(RESET_COOKIE);
+  redirect("/admin/login?ok=reset");
+}

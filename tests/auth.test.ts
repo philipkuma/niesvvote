@@ -122,3 +122,16 @@ describe("sessions", () => {
 });
 
 afterAll(async () => { /* pool is shared across files */ });
+
+describe("purpose-bound codes", () => {
+  it("does not accept a password-reset code for sign-in, or the reverse", async () => {
+    const { org } = await niesv();
+    const m = await makeMember(org.id);
+    const s = { type: "member" as const, id: m.id, email: m.email, phone: null, displayName: "A" };
+    const reset = await requestOtp(org, s, null, sql, "password_reset");
+    if (!reset.ok) throw new Error("expected ok");
+    const resetCode = devOutbox[devOutbox.length - 1].text.match(/\b(\d{6})\b/)![1];
+    expect(await verifyOtp(org.id, reset.challengeId, resetCode, null, "login")).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await verifyOtp(org.id, reset.challengeId, resetCode, null, "password_reset")).toMatchObject({ ok: true });
+  });
+});

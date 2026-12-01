@@ -27,7 +27,9 @@ function pickChannel(org: Organisation, s: Subject, forStaff: boolean): "email" 
   return null;
 }
 
-export async function requestOtp(org: Organisation, s: Subject, ip: string | null, tx: Tx = sql): Promise<OtpRequestResult> {
+export type OtpPurpose = "login" | "password_reset";
+
+export async function requestOtp(org: Organisation, s: Subject, ip: string | null, tx: Tx = sql, purpose: OtpPurpose = "login"): Promise<OtpRequestResult> {
   const [{ n: perSubject }] = await tx<{ n: number }[]>`
     select count(*)::int as n from otp_challenges
     where subject_type = ${s.type} and subject_id = ${s.id}
@@ -49,23 +51,24 @@ export async function requestOtp(org: Organisation, s: Subject, ip: string | nul
 
   const code = numericCode(6);
   const [row] = await tx<{ id: string }[]>`
-    insert into otp_challenges (organisation_id, subject_type, subject_id, channel, destination_hint, code_hash, expires_at, request_ip, max_attempts)
-    values (${org.id}, ${s.type}, ${s.id}, ${channel}, ${hint}, 'pending', now() + make_interval(mins => ${OTP_TTL_MINUTES}), ${ip}, ${OTP_MAX_ATTEMPTS})
+    insert into otp_challenges (organisation_id, subject_type, subject_id, purpose, channel, destination_hint, code_hash, expires_at, request_ip, max_attempts)
+    values (${org.id}, ${s.type}, ${s.id}, ${purpose}, ${channel}, ${hint}, 'pending', now() + make_interval(mins => ${OTP_TTL_MINUTES}), ${ip}, ${OTP_MAX_ATTEMPTS})
     returning id`;
   await tx`update otp_challenges set code_hash = ${hashOtp(row.id, code)} where id = ${row.id}`;
 
+  const what = purpose === "password_reset" ? "password reset code" : "one-time code";
   const text =
-    `${org.short_name} election portal: your one-time code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes. ` +
+    `${org.short_name} election portal: your ${what} is ${code}. It expires in ${OTP_TTL_MINUTES} minutes. ` +
     `Do not share this code with anyone, including officials or candidates.`;
   const result =
     channel === "email"
-      ? await sendEmail({ to: destination, subject: `${org.short_name} election portal sign-in code`, text, fromName: `${org.short_name} Electoral Committee` })
+      ? await sendEmail({ to: destination, subject: `${org.short_name} election portal ${purpose === "password_reset" ? "password reset" : "sign-in"} code`, text, fromName: `${org.short_name} Electoral Committee` })
       : await sendSms({ to: destination, text });
 
   await tx`update otp_challenges set delivery_status = ${result.status}, provider_ref = ${result.providerRef ?? null} where id = ${row.id}`;
   await audit(
     { organisationId: org.id, actorType: s.type, actorId: s.id, action: "auth.otp.requested", targetType: "otp_challenge", targetId: row.id,
-      detail: { channel, delivery: result.status, provider_error: result.error }, ip },
+      detail: { purpose, channel, delivery: result.status, provider_error: result.error }, ip },
     tx,
   );
   if (result.status === "failed") return { ok: false, reason: "delivery_failed" };
@@ -76,7 +79,7 @@ export type OtpVerifyResult =
   | { ok: true; subjectType: "member" | "staff"; subjectId: string }
   | { ok: false; reason: "invalid" | "expired" | "locked" };
 
-export async function verifyOtp(orgId: string, challengeId: string, code: string, ip: string | null): Promise<OtpVerifyResult> {
+export async function verifyOtp(orgId: string, challengeId: string, code: string, ip: string | null, purpose: OtpPurpose = "login"): Promise<OtpVerifyResult> {
   if (!/^[0-9a-f-]{36}$/i.test(challengeId)) return { ok: false, reason: "invalid" };
   return sql.begin(async (t) => {
     const [c] = await t<{
@@ -84,7 +87,7 @@ export async function verifyOtp(orgId: string, challengeId: string, code: string
       attempts: number; max_attempts: number; expired: boolean; consumed_at: Date | null;
     }[]>`
       select id, subject_type, subject_id, code_hash, attempts, max_attempts, expires_at < now() as expired, consumed_at
-      from otp_challenges where id = ${challengeId} and organisation_id = ${orgId} for update`;
+      from otp_challenges where id = ${challengeId} and organisation_id = ${orgId} and purpose = ${purpose} for update`;
     if (!c || c.consumed_at) return { ok: false, reason: "invalid" } as const;
     if (c.attempts >= c.max_attempts) return { ok: false, reason: "locked" } as const;
     if (c.expired) return { ok: false, reason: "expired" } as const;
