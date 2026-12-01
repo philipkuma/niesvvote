@@ -1,0 +1,6 @@
+membership_no,title,first_name,last_name,other_names,email,phone,grade,branch,is_financial,financial_as_of
+F/1001,ESV,Adaeze,Okafor,,adaeze.okafor@example.org,08031110001,Fellow,Lagos,yes,2026-11-01
+F/1002,ESV,Babatunde,Adeyemi,Olu,b.adeyemi@example.org,08031110002,Fellow,Oyo,yes,2026-11-01
+A/2001,ESV,Chinedu,Eze,,chinedu.eze@example.org,,Associate,Enugu,yes,2026-11-01
+F/1003,ESV,Halima,Bello,,halima.bello@example.org,08031110004,Fellow,Kano,no,
+F/1004,ESV,Ifeoma,Nwosu,,,,Fellow,Anambra,yes,2026-11-01

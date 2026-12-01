@@ -1,0 +1,21 @@
+// Fixed user-facing messages keyed by code. Pages never render text taken from the URL.
+export const MEMBER_ERRORS: Record<string, string> = {
+  mode: "That nomination method is not available for this election.",
+  ineligible: "Your membership record does not meet the requirements to obtain a nomination form for this office.",
+  position: "Nominations are not open for that office.",
+  window: "Nomination forms can only be obtained during the issuance period shown in the timetable.",
+  fee: "No fee is required for this election.",
+  forbidden: "You do not have access to that form.",
+  state: "This form can no longer be changed.",
+  input: "Some required details are missing. Check the form and try again.",
+  duplicate: "A payment for this form is already awaiting verification or has been verified.",
+  no_file: "Attach your payment receipt.",
+  upload_empty: "The file is empty.",
+  upload_size: "The file is larger than 5 MB.",
+  upload_type: "Upload a PDF, JPG or PNG file.",
+  missing: "That record was not found.",
+};
+
+export function memberError(code?: string) {
+  return code ? MEMBER_ERRORS[code] ?? null : null;
+}
