@@ -20,8 +20,8 @@ export default async function Audit() {
     where a.organisation_id = ${org.id} order by a.seq desc limit 300`;
   return (
     <>
-      <h1>Audit log</h1>
       <AdminNav user={u} />
+      <h1>Audit log</h1>
       <div className={`alert ${chain.ok ? "ok" : "bad"}`}>
         {chain.ok ? `Hash chain intact across ${chain.checked} events.` : `Hash chain broken at event ${chain.brokenAt}. Escalate immediately.`}
       </div>

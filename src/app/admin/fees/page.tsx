@@ -27,8 +27,8 @@ export default async function Fees({ searchParams }: { searchParams: Promise<{ o
     order by (p.state = 'pending') desc, p.created_at`;
   return (
     <>
-      <h1>Fee verification</h1>
       <AdminNav user={u} />
+      <h1>Fee verification</h1>
       {ok && <div className="alert ok">Payment {ok}.</div>}
       {e && <div className="alert bad">{e}</div>}
       <p className="muted">Check each receipt against the bank statement before verifying. Verifying releases the member&apos;s nomination form.</p>

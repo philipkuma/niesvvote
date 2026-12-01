@@ -19,8 +19,8 @@ export default async function AdminNotices({ searchParams }: { searchParams: Pro
     order by case n.state when 'pending_approval' then 0 when 'draft' then 1 when 'published' then 2 else 3 end, n.updated_at desc`;
   return (
     <>
-      <h1>Notices, guidelines and FAQs</h1>
       <AdminNav user={u} />
+      <h1>Notices, guidelines and FAQs</h1>
       {ok && OK[ok] && <div className="alert ok">{OK[ok]}</div>}
       <p>Content is published only after a second person approves it. Published content cannot be edited; publish a new version instead.</p>
       <div className="actions"><Link className="btn primary" href="/admin/notices/new">New notice</Link></div>

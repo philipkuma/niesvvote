@@ -22,3 +22,19 @@ export function phaseStatus(starts: Date | null, ends: Date | null, now = new Da
   if (now > ends) return "closed";
   return "open";
 }
+
+/** "30 Nov – 14 Dec 2026", "11 – 13 Mar 2027", or a single date. */
+export function fmtRange(start: Date | string | null, end: Date | string | null, tz: string): string {
+  if (!start && !end) return "";
+  const parts = (d: Date | string) => {
+    const f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).formatToParts(new Date(d));
+    const get = (t: string) => f.find((p) => p.type === t)?.value ?? "";
+    return { d: get("day"), m: get("month"), y: get("year") };
+  };
+  if (!start || !end) { const p = parts((start ?? end)!); return `${p.d} ${p.m} ${p.y}`; }
+  const a = parts(start), b = parts(end);
+  if (a.d === b.d && a.m === b.m && a.y === b.y) return `${a.d} ${a.m} ${a.y}`;
+  if (a.y !== b.y) return `${a.d} ${a.m} ${a.y} – ${b.d} ${b.m} ${b.y}`;
+  if (a.m !== b.m) return `${a.d} ${a.m} – ${b.d} ${b.m} ${b.y}`;
+  return `${a.d} – ${b.d} ${b.m} ${b.y}`;
+}

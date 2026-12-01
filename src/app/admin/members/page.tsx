@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const ERR: Record<string, string> = {
   nofile: "Choose a CSV file to upload.",
   toolarge: "The file is larger than 5 MB.",
-  format: "The file must be a CSV with at least the columns membership_no, first_name and last_name.",
+  format: "The file must be a CSV with the template columns: membership_id, full_name, email, telephone, category, branch.",
 };
 
 type Row = { membership_no: string; title: string | null; first_name: string; last_name: string; email: string | null; phone: string | null;
@@ -36,13 +36,16 @@ export default async function Members({ searchParams }: { searchParams: Promise<
     from import_reports r left join staff_users s on s.id = r.staff_id where r.organisation_id = ${org.id} order by r.created_at desc limit 10`;
   return (
     <>
-      <h1>Members</h1>
       <AdminNav user={u} />
+      <h1>Members</h1>
       <div className="card">
-        <dl className="kv">
-          <dt>Active members</dt><dd>{c.total}</dd><dt>Financial</dt><dd>{c.financial}</dd><dt>Fellows</dt><dd>{c.fellows}</dd>
-          <dt>No email</dt><dd>{c.no_email}</dd><dt>No email or phone (cannot sign in)</dt><dd>{c.no_contact}</dd>
-        </dl>
+        <div className="stats">
+          <div className="stat"><b>{c.total.toLocaleString("en-NG")}</b><span>Active members</span></div>
+          <div className="stat"><b>{c.financial.toLocaleString("en-NG")}</b><span>Financial</span></div>
+          <div className="stat"><b>{c.fellows.toLocaleString("en-NG")}</b><span>Fellows</span></div>
+          <div className="stat"><b>{c.no_email.toLocaleString("en-NG")}</b><span>Without email</span></div>
+          <div className="stat"><b>{c.no_contact.toLocaleString("en-NG")}</b><span>Cannot sign in</span></div>
+        </div>
       </div>
 
       {hasRole(u, "register_officer") && (
@@ -50,10 +53,14 @@ export default async function Members({ searchParams }: { searchParams: Promise<
           <h2>Upload the member list</h2>
           {e && ERR[e] && <div className="alert bad">{ERR[e]}</div>}
           <form action={uploadMembers} encType="multipart/form-data" className="card">
-            <p className="small">CSV columns: <code>membership_no, title, first_name, last_name, email, phone, grade, branch, is_financial, financial_as_of</code>.
-              Phone numbers are converted to +234 format. Members already on the list are updated; nobody is deleted.</p>
+            <p className="small">Upload the list of financially up-to-date members as a CSV with the columns
+              <strong> membership ID, full name (surname first), email, telephone, category</strong> and <strong>branch</strong>.{" "}
+              <a href="/templates/member-upload-template.csv" download>Download the template</a>.</p>
+            <p className="small muted">Telephone numbers are saved exactly as written, so include the country code (for example +2348031234567).
+              Everyone on the list is recorded as financial. Members already on the portal are updated; nobody is deleted.</p>
             <label htmlFor="file">CSV file</label>
             <input id="file" name="file" type="file" accept=".csv,text/csv" required />
+            <label className="check"><input type="checkbox" name="mark_absent" /> <span>Mark members who are not on this list as not financial</span></label>
             <label className="check"><input type="checkbox" name="apply" /> <span>Apply the changes. Leave this unticked for a trial run that changes nothing.</span></label>
             <div className="actions"><button className="btn primary" type="submit">Upload</button></div>
           </form>

@@ -16,8 +16,8 @@ export default async function Password({ searchParams }: { searchParams: Promise
   const { e, ok } = await searchParams;
   return (
     <>
-      <h1>Change your password</h1>
       <AdminNav user={u} />
+      <h1>Change your password</h1>
       {ok && <div className="alert ok">Password changed. Other signed-in sessions for your account have been ended.</div>}
       {e && ERR[e] && <div className="alert bad">{ERR[e]}</div>}
       <form action={changePassword} className="card" style={{ maxWidth: 480 }}>

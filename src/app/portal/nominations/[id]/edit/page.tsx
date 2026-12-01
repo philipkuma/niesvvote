@@ -25,7 +25,7 @@ export default async function EditDraft({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <p className="small"><Link href={`/portal/nominations/${form.id}`}>← Back to form {form.serial_no}</Link></p>
+      <Link className="back" href={`/portal/nominations/${form.id}`}>Back to form {form.serial_no}</Link>
       <h1>Nomination form: {pos.title}</h1>
       <p className="muted">Serial no. <span className="mono">{form.serial_no}</span>. Save as often as you like. Nothing is submitted until submission opens and you confirm.</p>
       {err && <div className="alert bad" role="alert">{err}</div>}

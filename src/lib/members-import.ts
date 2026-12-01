@@ -1,5 +1,5 @@
 // Member register import from the organisation's authoritative record (CSV).
-// Upserts on membership number, normalises contacts, reports problems, and
+// Upserts on membership ID, keeps telephone numbers as written, reports problems, and
 // records every financial-status change for the audit trail.
 import { sql } from "./db";
 import { audit } from "./audit";
@@ -28,22 +28,6 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Nigerian numbers to E.164; other numbers must already include a country code. */
-export function normalisePhone(raw: string): string | null {
-  const t = raw.trim();
-  if (!t) return null;
-  // A cell may hold one number with spaces ("080 335 43027") or several ("0803... ; 0818...").
-  const candidates = [t, ...t.split(/[;,/]|\s{2,}/), ...t.split(/\s+/)];
-  for (const c of candidates) {
-    const d = c.replace(/[^\d+]/g, "");
-    if (/^\+\d{8,15}$/.test(d)) return d;
-    if (/^0[789][01]\d{8}$/.test(d)) return `+234${d.slice(1)}`;
-    if (/^234[789][01]\d{8}$/.test(d)) return `+${d}`;
-    if (/^[789][01]\d{8}$/.test(d)) return `+234${d}`;
-  }
-  return null;
-}
-
 export function normaliseEmail(raw: string): string | null {
   // A cell may hold several addresses ("a@x.com, b@y.com"); use the first valid one.
   for (const part of raw.split(/[,;\s]+/)) {
@@ -53,26 +37,66 @@ export function normaliseEmail(raw: string): string | null {
   return null;
 }
 
-function truthy(v: string): boolean {
-  return /^(1|y|yes|true|financial)$/i.test(v.trim());
+/** Phone numbers are stored exactly as supplied (trimmed); formatting is done in the CSV. */
+export function cleanPhone(raw: string): string | null {
+  const t = raw.trim().replace(/\s+/g, " ");
+  return t ? t.slice(0, 40) : null;
 }
 
-const REQUIRED = ["membership_no", "first_name", "last_name"];
-const KNOWN = ["membership_no", "title", "first_name", "last_name", "other_names", "email", "phone", "grade", "branch", "is_financial", "financial_as_of", "status"];
+const TITLES = new Set(["ALHAJI", "ALHAJA", "CHIEF", "DR", "MR", "MRS", "MISS", "MS", "PROF", "ESV", "ENGR", "SIR", "ARC", "BARR"]);
+
+/** "SURNAME First Other" (surname first, as on the NIESV register) → parts. */
+export function splitFullName(raw: string): { title: string | null; last: string; first: string } | null {
+  const toks = raw.replace(/,/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const titles: string[] = [];
+  while (toks.length > 1 && TITLES.has(toks[0].toUpperCase().replace(/\.$/, ""))) titles.push(toks.shift()!);
+  if (!toks.length) return null;
+  const tc = (w: string) => w.toLowerCase().replace(/(^|[-'\s])\p{L}/gu, (m) => m.toUpperCase());
+  return {
+    title: titles.length ? titles.map(tc).join(" ") : null,
+    last: tc(toks[0].replace(/\.+$/, "")),
+    first: toks.slice(1).map(tc).join(" ") || "-",
+  };
+}
+
+// Template columns and the header spellings accepted for each (the NIESV export uses the second set).
+const COLUMNS: Record<string, string[]> = {
+  membership_id: ["membershipid", "membershipno", "membershipnumber", "membershipnum"],
+  full_name: ["fullname", "name", "membername"],
+  email: ["email", "emailaddress"],
+  telephone: ["telephone", "telephonenumber", "phone", "phonenumber", "mobile"],
+  category: ["category", "grade", "membershipcategory"],
+  branch: ["branch", "chapter"],
+};
+export const TEMPLATE_HEADER = "membership_id,full_name,email,telephone,category,branch";
+
+function mapHeader(head: string[]): Record<string, number> {
+  const norm = head.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const idx: Record<string, number> = {};
+  for (const [col, names] of Object.entries(COLUMNS)) {
+    const i = norm.findIndex((h) => names.includes(h));
+    if (i > -1) idx[col] = i;
+  }
+  return idx;
+}
 
 export type ImportReport = {
   fileSha256: string; rows: number; inserted: number; updated: number; unchanged: number; financialChanges: number;
+  markedNonFinancial?: number;
   errors: Array<{ line: number; problem: string }>;
   warnings: Array<{ line: number; problem: string }>;
   sharedEmails: string[]; sharedPhones: string[];
 };
 
-export async function importMembers(orgId: string, csvText: string, opts: { dryRun?: boolean; actor?: string; actorId?: string } = {}): Promise<ImportReport> {
+export async function importMembers(
+  orgId: string, csvText: string,
+  opts: { dryRun?: boolean; actor?: string; actorId?: string; markAbsentNonFinancial?: boolean; asOf?: string } = {},
+): Promise<ImportReport> {
   const fileSha256 = sha256Hex(csvText);
-  const [head, ...body] = parseCsv(csvText);
-  const cols = head.map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
-  for (const r of REQUIRED) if (!cols.includes(r)) throw new Error(`Missing required column: ${r}`);
-  const extra = cols.filter((c) => !KNOWN.includes(c));
+  const [head = [], ...body] = parseCsv(csvText);
+  const idx = mapHeader(head);
+  for (const r of ["membership_id", "full_name"]) if (idx[r] === undefined) throw new Error(`Missing required column: ${r}`);
+  const asOf = opts.asOf ?? new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
 
   const report: ImportReport = { fileSha256, rows: body.length, inserted: 0, updated: 0, unchanged: 0, financialChanges: 0, errors: [], warnings: [], sharedEmails: [], sharedPhones: [] };
   const seen = new Set<string>();
@@ -84,30 +108,33 @@ export async function importMembers(orgId: string, csvText: string, opts: { dryR
 
   body.forEach((row, i) => {
     const line = i + 2;
-    const get = (k: string) => (row[cols.indexOf(k)] ?? "").trim();
-    const no = get("membership_no").toUpperCase();
-    if (!no || !get("first_name") || !get("last_name")) { report.errors.push({ line, problem: "Missing membership number, first name or last name" }); return; }
-    if (seen.has(no)) { report.errors.push({ line, problem: `Duplicate membership number ${no} in file` }); return; }
+    const get = (k: string) => (idx[k] === undefined ? "" : (row[idx[k]] ?? "").trim());
+    const no = get("membership_id").toUpperCase();
+    const name = splitFullName(get("full_name"));
+    if (!no || !name) { report.errors.push({ line, problem: "Missing membership ID or full name" }); return; }
+    if (seen.has(no)) { report.errors.push({ line, problem: `Duplicate membership ID ${no} in file` }); return; }
     seen.add(no);
     const email = get("email") ? normaliseEmail(get("email")) : null;
     if (get("email") && !email) report.warnings.push({ line, problem: `Invalid email "${get("email")}" ignored` });
-    const phone = get("phone") ? normalisePhone(get("phone")) : null;
-    if (get("phone") && !phone) report.warnings.push({ line, problem: `Unrecognised phone "${get("phone")}" ignored` });
-    if (!email && !phone) report.warnings.push({ line, problem: `${no} has no usable email or phone and will not be able to sign in` });
-    const asOf = get("financial_as_of");
-    if (asOf && !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) report.warnings.push({ line, problem: `financial_as_of must be YYYY-MM-DD; "${asOf}" ignored` });
-    const status = get("status").toLowerCase() || "active";
-    if (!["active", "suspended", "deceased", "removed"].includes(status)) { report.errors.push({ line, problem: `Unknown status "${status}"` }); return; }
+    const phone = cleanPhone(get("telephone"));
+    if (phone && !/^\+\d{8,15}$/.test(phone)) report.warnings.push({ line, problem: `${no}: telephone "${phone}" is not in international format (e.g. +2348031234567); SMS codes will not reach it` });
+    if (!email && !phone) report.warnings.push({ line, problem: `${no} has no email or telephone and will not be able to sign in` });
     if (email) emailCount.set(email, (emailCount.get(email) ?? 0) + 1);
     if (phone) phoneCount.set(phone, (phoneCount.get(phone) ?? 0) + 1);
-    const attributes: Record<string, string> = {};
-    for (const c of extra) if (get(c)) attributes[c] = get(c);
-    recs.push({ line, membership_no: no, title: get("title") || null, first_name: get("first_name"), last_name: get("last_name"),
-      other_names: get("other_names") || null, email, phone, grade: get("grade") || null, branch: get("branch") || null,
-      is_financial: truthy(get("is_financial")), financial_as_of: /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : null, status, attributes });
+    const cat = get("category");
+    recs.push({ line, membership_no: no, title: name.title, first_name: name.first, last_name: name.last, other_names: null, email, phone,
+      grade: cat ? cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase() : null, branch: get("branch") || null,
+      // The upload is the list of financially up-to-date members.
+      is_financial: true, financial_as_of: asOf, status: "active", attributes: {} });
   });
   report.sharedEmails = [...emailCount].filter(([, n]) => n > 1).map(([e]) => e);
   report.sharedPhones = [...phoneCount].filter(([, n]) => n > 1).map(([p]) => p);
+  if (opts.markAbsentNonFinancial) {
+    const [{ n }] = await sql<{ n: number }[]>`
+      select count(*)::int as n from members where organisation_id = ${orgId} and is_financial
+        and not (membership_no = any(${[...seen]}))`;
+    report.markedNonFinancial = n;
+  }
   if (opts.dryRun) return report;
 
   await sql.begin(async (tx) => {
@@ -148,9 +175,19 @@ export async function importMembers(orgId: string, csvText: string, opts: { dryR
       }
       report.updated++;
     }
+    if (opts.markAbsentNonFinancial) {
+      const absent = await tx<{ id: string }[]>`
+        update members set is_financial = false, updated_at = now()
+        where organisation_id = ${orgId} and is_financial and not (membership_no = any(${[...seen]})) returning id`;
+      for (const a of absent) {
+        await tx`insert into member_status_changes (organisation_id, member_id, field, old_value, new_value, reason, state, requested_by, decided_at)
+          values (${orgId}, ${a.id}, 'is_financial', 'true', 'false', ${`Not on financial list ${fileSha256.slice(0, 12)}`}, 'approved', ${opts.actorId ?? null}, now())`;
+      }
+      report.markedNonFinancial = absent.length;
+    }
     await audit({ organisationId: orgId, actorType: opts.actorId ? "staff" : "platform", actorId: opts.actorId ?? null, action: "register.members_imported",
       detail: { file_sha256: fileSha256, rows: report.rows, inserted: report.inserted, updated: report.updated, financial_changes: report.financialChanges,
-        errors: report.errors.length, operator: opts.actor ?? null } }, tx);
+        errors: report.errors.length, marked_non_financial: report.markedNonFinancial ?? 0, operator: opts.actor ?? null } }, tx);
   });
   return report;
 }

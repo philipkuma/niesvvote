@@ -25,32 +25,35 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const open = ph.filter((p) => p.status === "open");
   return (
     <>
-      <h1>Committee dashboard</h1>
       <AdminNav user={u} />
+      <h1>Committee dashboard</h1>
       {denied && <div className="alert bad">Your role does not allow that action.</div>}
       {!u.password_changed_at && <div className="alert warn">You are using a temporary password. <a href="/admin/password">Change it now</a>.</div>}
-      {e && <p className="lede">{e.title} <span className={`pill ${e.status === "draft" ? "draft" : "published"}`}>{e.status}</span></p>}
-      {e?.status === "draft" && <div className="alert warn">The election configuration has not been formally approved. Confirm the dates marked in the timetable before nominations open.</div>}
-      <div className="grid two">
-        <div className="card"><h3 style={{ marginTop: 0 }}>Members</h3>
-          <dl className="kv">
-            <dt>Active</dt><dd>{counts.members}</dd><dt>Financial</dt><dd>{counts.financial}</dd>
-            <dt>No email</dt><dd>{counts.no_email}</dd><dt>No email or phone</dt><dd>{counts.no_contact}</dd>
-          </dl>
-          <p className="small muted">Members without an email cannot receive email codes. Members with neither cannot sign in.</p>
+      {e && <p className="lede">{e.title}</p>}
+      <h2>Members</h2>
+      <div className="card">
+        <div className="stats">
+          <div className="stat"><b>{counts.members.toLocaleString("en-NG")}</b><span>Active members</span></div>
+          <div className="stat"><b>{counts.financial.toLocaleString("en-NG")}</b><span>Financial</span></div>
+          <div className="stat"><b>{counts.no_email.toLocaleString("en-NG")}</b><span>Without email</span></div>
+          <div className="stat"><b>{counts.no_contact.toLocaleString("en-NG")}</b><span>Cannot sign in</span></div>
         </div>
-        <div className="card"><h3 style={{ marginTop: 0 }}>Work queues</h3>
-          <dl className="kv">
-            <dt>Forms issued or requested</dt><dd>{counts.forms}</dd>
-            <dt>Awaiting fee</dt><dd>{counts.awaiting_fee}</dd>
-            <dt>Fee proofs to verify</dt><dd>{counts.pending_fees}</dd>
-            <dt>Notices awaiting approval</dt><dd>{counts.pending_notices}</dd>
-          </dl>
+        <p className="small muted" style={{ marginTop: 16 }}>Members without an email cannot receive sign-in codes by email. Members with neither email nor telephone cannot sign in.</p>
+      </div>
+      <h2>Work to do</h2>
+      <div className="card">
+        <div className="stats">
+          <div className="stat"><b>{counts.forms}</b><span>Nomination forms issued</span></div>
+          <div className="stat"><b>{counts.pending_notices}</b><span>Notices awaiting approval</span></div>
+          {e?.fee.required && <div className="stat"><b>{counts.pending_fees}</b><span>Fee receipts to verify</span></div>}
         </div>
       </div>
-      <h2>Open phases</h2>
-      {open.length === 0 ? <p className="muted">No phase is open right now.</p> :
-        open.map((p) => <p key={p.id}>{p.label}: until {fmtDateTime(p.ends_at, org.time_zone)}</p>)}
+      <h2>Open now</h2>
+      {open.length === 0 ? <p className="muted">Nothing in the timetable is open right now.</p> : (
+        <div className="card"><ul className="plain">
+          {open.map((p) => <li key={p.id}><strong>{p.label}</strong> <span className="muted">until {fmtDateTime(p.ends_at, org.time_zone)}</span></li>)}
+        </ul></div>
+      )}
     </>
   );
 }

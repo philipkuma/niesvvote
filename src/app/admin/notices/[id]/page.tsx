@@ -29,8 +29,8 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <h1>{n.title}</h1>
       <AdminNav user={u} />
+      <h1>{n.title}</h1>
       <p><span className={`pill ${n.state}`}>{n.state.replace("_", " ")}</span> <span className="muted small">{n.kind} · version {n.version}</span></p>
       {e && <div className="alert bad">{e}</div>}
 
@@ -47,7 +47,7 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
           <div className="actions"><button className="btn secondary" type="submit">Save draft</button></div>
         </form>
       ) : (
-        <div className="card"><RichText text={n.body} /></div>
+        <div className="card prose"><RichText text={n.body} /></div>
       )}
 
       <div className="actions">

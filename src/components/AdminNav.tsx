@@ -1,22 +1,34 @@
-import Link from "next/link";
 import type { Staff } from "@/lib/request";
+import { getOrg } from "@/lib/request";
+import { currentElection } from "@/lib/elections";
 import { staffLogout } from "@/app/admin/actions";
+import { AdminNavLinks } from "./AdminNavLinks";
 
-export function AdminNav({ user }: { user: Staff }) {
+const ROLE_NAMES: Record<string, string> = {
+  org_owner: "Owner", election_admin: "Election administrator", reviewer: "Reviewer", register_officer: "Register officer",
+  returning_officer: "Returning officer", auditor: "Auditor", content_editor: "Editor", content_approver: "Approver", fee_verifier: "Fee verifier",
+};
+
+export async function AdminNav({ user }: { user: Staff }) {
+  const org = await getOrg();
+  const e = await currentElection(org.id);
+  const links = [
+    { href: "/admin", label: "Dashboard" },
+    { href: "/admin/members", label: "Members" },
+    { href: "/admin/notices", label: "Notices" },
+    ...(e?.fee.required ? [{ href: "/admin/fees", label: "Fees" }] : []),
+    { href: "/admin/nominations", label: "Nomination forms" },
+    { href: "/admin/audit", label: "Audit log" },
+  ];
+  const roles = user.roles.map((r) => ROLE_NAMES[r] ?? r).join(", ");
   return (
-    <>
-      <div className="admin-nav">
-        <Link href="/admin">Dashboard</Link>
-        <Link href="/admin/members">Members</Link>
-        <Link href="/admin/notices">Notices</Link>
-        <Link href="/admin/fees">Fee verification</Link>
-        <Link href="/admin/nominations">Issuance register</Link>
-        <Link href="/admin/audit">Audit log</Link>
-        <Link href="/admin/password">Change password</Link>
-      </div>
-      <form action={staffLogout} className="small muted" style={{ marginBottom: 8 }}>
-        Signed in as {user.full_name} ({user.roles.join(", ")}) · <button className="btn small secondary" type="submit">Sign out</button>
+    <div className="admin-bar">
+      <AdminNavLinks links={links} />
+      <form action={staffLogout} className="admin-who">
+        <span>{user.full_name} <span className="muted">({roles})</span></span>
+        <a href="/admin/password">Password</a>
+        <button className="btn small secondary" type="submit">Sign out</button>
       </form>
-    </>
+    </div>
   );
 }

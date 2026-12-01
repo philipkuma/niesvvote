@@ -15,8 +15,8 @@ export default async function NewNotice({ searchParams }: { searchParams: Promis
     : [];
   return (
     <>
-      <h1>{base ? `New version of "${base.title}"` : "New notice"}</h1>
       <AdminNav user={u} />
+      <h1>{base ? `New version of "${base.title}"` : "New notice"}</h1>
       {e && <div className="alert bad">{e}</div>}
       <form action={newNotice} className="card">
         {base && <input type="hidden" name="supersedes_id" value={base.id} />}

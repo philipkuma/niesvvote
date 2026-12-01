@@ -19,13 +19,16 @@ export default async function Report({ params }: { params: Promise<{ id: string 
   const r = row.report;
   return (
     <>
-      <h1>{row.dry_run ? "Trial run" : "Import applied"}: {row.file_name}</h1>
       <AdminNav user={u} />
+      <h1>{row.dry_run ? "Trial run" : "Import applied"}: {row.file_name}</h1>
       <p className="muted small">{fmtDateTime(row.created_at, org.time_zone)} · file fingerprint <span className="mono">{r.fileSha256.slice(0, 16)}</span></p>
       <div className={`alert ${row.dry_run ? "info" : "ok"}`}>
         {row.dry_run
-          ? <>Nothing was changed. {r.rows} rows read, {r.errors.length} rejected. Upload again with &quot;Apply the changes&quot; ticked to save them.</>
-          : <>{r.inserted} added, {r.updated} updated, {r.unchanged} unchanged, {r.financialChanges} financial-status changes logged.</>}
+          ? <>Nothing was changed. {r.rows} rows read, {r.errors.length} rejected
+              {r.markedNonFinancial !== undefined ? `, ${r.markedNonFinancial} members not on the list would be marked not financial` : ""}.
+              Upload again with &quot;Apply the changes&quot; ticked to save them.</>
+          : <>{r.inserted} added, {r.updated} updated, {r.unchanged} unchanged, {r.financialChanges} financial-status changes logged
+              {r.markedNonFinancial !== undefined ? `, ${r.markedNonFinancial} members not on the list marked not financial` : ""}.</>}
       </div>
       <div className="grid two">
         <div className="card"><h3 style={{ marginTop: 0 }}>Rejected rows ({r.errors.length})</h3>

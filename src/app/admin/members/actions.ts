@@ -12,13 +12,13 @@ export async function uploadMembers(fd: FormData) {
   const u = await requireStaff("register_officer");
   const file = fd.get("file");
   const apply = fd.get("apply") === "on";
+  const markAbsent = fd.get("mark_absent") === "on";
   if (!(file instanceof File) || file.size === 0) redirect("/admin/members?e=nofile");
   if (file.size > MAX_CSV_BYTES) redirect("/admin/members?e=toolarge");
   const text = await file.text();
-  if (!/membership_no/i.test(text.split(/\r?\n/, 1)[0] ?? "")) redirect("/admin/members?e=format");
   let reportId: string;
   try {
-    const r = await importMembers(org.id, text, { dryRun: !apply, actor: u.full_name, actorId: u.id });
+    const r = await importMembers(org.id, text, { dryRun: !apply, actor: u.full_name, actorId: u.id, markAbsentNonFinancial: markAbsent });
     const [row] = await sql<{ id: string }[]>`
       insert into import_reports (organisation_id, staff_id, file_name, file_sha256, dry_run, report)
       values (${org.id}, ${u.id}, ${file.name.slice(0, 200)}, ${r.fileSha256}, ${!apply}, ${sql.json(r as never)}) returning id`;

@@ -12,8 +12,8 @@ export default async function Issuance() {
   const rows = await issuanceRows(org.id);
   return (
     <>
-      <h1>Nomination form issuance register</h1>
       <AdminNav user={u} />
+      <h1>Nomination form issuance register</h1>
       <p><a className="btn secondary small" href="/api/admin/nominations.csv">Download CSV</a></p>
       <div className="tablewrap">
         <table>

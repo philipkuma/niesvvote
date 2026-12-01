@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sql } from "@/lib/db";
 import { audit, verifyAuditChain } from "@/lib/audit";
 import { approveAndPublish, createNotice, publicNotices, submitForApproval, withdraw } from "@/lib/notices";
-import { importMembers, normalisePhone } from "@/lib/members-import";
+import { cleanPhone, importMembers, splitFullName } from "@/lib/members-import";
 import { putPrivate, sniffType } from "@/lib/storage";
 import { resolveOrgByHost } from "@/lib/tenant";
 import { makeOrg, makeStaff, niesv } from "./helpers";
@@ -81,43 +81,56 @@ describe("notices maker-checker", () => {
 });
 
 describe("member register import", () => {
-  it("normalises Nigerian phone numbers", () => {
-    expect(normalisePhone("0803 123 4567")).toBe("+2348031234567");
-    expect(normalisePhone("2348031234567")).toBe("+2348031234567");
-    expect(normalisePhone("+447700900123")).toBe("+447700900123");
-    expect(normalisePhone("12345")).toBeNull();
+  it("keeps phone numbers exactly as supplied and splits surname-first names", () => {
+    expect(cleanPhone("  +2348031234567 ")).toBe("+2348031234567");
+    expect(cleanPhone("8031234567")).toBe("8031234567");
+    expect(cleanPhone("")).toBeNull();
+    expect(splitFullName("OKAFOR Adaeze Ngozi")).toEqual({ title: null, last: "Okafor", first: "Adaeze Ngozi" });
+    expect(splitFullName("ALHAJI BELLO, Musa")).toEqual({ title: "Alhaji", last: "Bello", first: "Musa" });
+    expect(splitFullName("O'NEIL-ADE")).toEqual({ title: null, last: "O'Neil-Ade", first: "-" });
   });
 
-  it("imports, updates, reports problems and logs financial-status changes", async () => {
+  it("imports the six-column template, reports problems and logs financial-status changes", async () => {
     const org = await makeOrg(`imp${Date.now()}`);
     const v1 = [
-      "Membership No,First Name,Last Name,Email,Phone,Grade,Branch,Is Financial,Financial As Of,Chapter",
-      'F/0001,Ada,Obi,ADA@Example.org,08031234567,Fellow,Lagos,Yes,2026-11-01,"Lagos, Island"',
-      "F/0002,Bola,Ade,shared@example.org,,Fellow,Abuja,No,,",
-      "F/0003,Chidi,Eze,shared@example.org,not-a-phone,Associate,Enugu,yes,,",
-      "F/0003,Dup,Row,,,,,,,",
-      ",Missing,Number,,,,,,,",
-      "F/0004,No,Contact,,,Fellow,Kano,1,,",
+      "membership_id,full_name,email,telephone,category,branch",
+      "F0001,OKAFOR Ada,ADA@Example.org,+2348031234567,FELLOW,Lagos",
+      "M0002,ADE Bola,shared@example.org,08031110002,MEMBER,Abuja",
+      "M0003,EZE Chidi,shared@example.org,,Member,Enugu",
+      "M0003,DUP Row,,,,",
+      ",MISSING Number,,,,",
+      "F0004,NOCONTACT Kemi,,,Fellow,Kano",
     ].join("\n");
     const dry = await importMembers(org.id, v1, { dryRun: true });
     expect(dry.inserted).toBe(0);
     const [{ n: none }] = await sql`select count(*)::int as n from members where organisation_id = ${org.id}`;
     expect(none).toBe(0);
 
-    const r = await importMembers(org.id, v1);
+    const r = await importMembers(org.id, v1, { asOf: "2026-12-01" });
     expect(r.inserted).toBe(4);
     expect(r.errors.map((e) => e.line)).toEqual([5, 6]);
     expect(r.sharedEmails).toEqual(["shared@example.org"]);
-    expect(r.warnings.some((w) => w.problem.includes("not-a-phone"))).toBe(true);
-    expect(r.warnings.some((w) => w.problem.includes("F/0004"))).toBe(true);
-    const [ada] = await sql`select email, phone, attributes from members where organisation_id = ${org.id} and membership_no = 'F/0001'`;
-    expect(ada).toMatchObject({ email: "ada@example.org", phone: "+2348031234567", attributes: { chapter: "Lagos, Island" } });
+    expect(r.warnings.some((w) => w.problem.includes("08031110002") && w.problem.includes("international format"))).toBe(true);
+    expect(r.warnings.some((w) => w.problem.includes("F0004"))).toBe(true);
+    const [ada] = await sql`select first_name, last_name, email, phone, grade, is_financial, financial_as_of::text as as_of from members where organisation_id = ${org.id} and membership_no = 'F0001'`;
+    expect(ada).toMatchObject({ first_name: "Ada", last_name: "Okafor", email: "ada@example.org", phone: "+2348031234567", grade: "Fellow", is_financial: true, as_of: "2026-12-01" });
+    const [bola] = await sql`select phone from members where organisation_id = ${org.id} and membership_no = 'M0002'`;
+    expect(bola.phone).toBe("08031110002");
 
-    const v2 = ["membership_no,first_name,last_name,email,is_financial", "F/0002,Bola,Ade,bola@example.org,yes"].join("\n");
-    const r2 = await importMembers(org.id, v2);
-    expect(r2).toMatchObject({ updated: 1, financialChanges: 1 });
-    const [chg] = await sql`select field, old_value, new_value, state from member_status_changes where organisation_id = ${org.id}`;
-    expect(chg).toMatchObject({ field: "is_financial", old_value: "false", new_value: "true", state: "approved" });
+    // Second list drops M0003: optionally marked non-financial, with a logged change.
+    const v2 = ["MembershipNo,FullName,EmailAddress,Telephone,Category,Branch", "F0001,OKAFOR Ada,ada@example.org,+2348031234567,FELLOW,Lagos",
+      "M0002,ADE Bola,bola@example.org,+2348031110002,MEMBER,Abuja", "F0004,NOCONTACT Kemi,,,Fellow,Kano"].join("\n");
+    const r2 = await importMembers(org.id, v2, { markAbsentNonFinancial: true });
+    expect(r2).toMatchObject({ updated: 1, unchanged: 2, markedNonFinancial: 1 });
+    const [chidi] = await sql`select is_financial from members where organisation_id = ${org.id} and membership_no = 'M0003'`;
+    expect(chidi.is_financial).toBe(false);
+    const [chg] = await sql`select field, old_value, new_value from member_status_changes where organisation_id = ${org.id}`;
+    expect(chg).toMatchObject({ field: "is_financial", old_value: "true", new_value: "false" });
+  });
+
+  it("rejects a file without the required columns", async () => {
+    const org = await makeOrg(`imq${Date.now()}`);
+    await expect(importMembers(org.id, "name_only\nX")).rejects.toThrow(/Missing required column/);
   });
 });
 
@@ -139,17 +152,5 @@ describe("uploads and tenancy", () => {
     expect((await resolveOrgByHost("localhost:3000"))?.slug).toBe("niesv");
     delete process.env.DEFAULT_ORG_SLUG;
     expect(await resolveOrgByHost("unknown.example")).toBeNull();
-  });
-});
-
-describe("phone normalisation edge cases from the NIESV list", () => {
-  it("handles spaces, several numbers in one cell and landlines", () => {
-    expect(normalisePhone("8033224985")).toBe("+2348033224985");
-    expect(normalisePhone("0701166 3948")).toBe("+2347011663948");
-    expect(normalisePhone("080 335 43027")).toBe("+2348033543027");
-    expect(normalisePhone("08037170026 ; 0818574483")).toBe("+2348037170026");
-    expect(normalisePhone("01-2702212 08033050444")).toBe("+2348033050444");
-    expect(normalisePhone("01-614167")).toBeNull();
-    expect(normalisePhone("803360217")).toBeNull();
   });
 });

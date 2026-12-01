@@ -34,7 +34,7 @@ export default async function NominationPage({ params, searchParams }: { params:
 
   return (
     <>
-      <p className="small"><Link href="/portal">← My portal</Link></p>
+      <Link className="back" href="/portal">Back to my portal</Link>
       <h1>Nomination form {form.serial_no}</h1>
       <p className="lede">Office of {pos.title}</p>
       {err && <div className="alert bad" role="alert">{err}</div>}

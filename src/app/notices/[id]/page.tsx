@@ -18,14 +18,14 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
     : [];
   return (
     <article>
-      <p className="small"><Link href="/notices">← All notices</Link></p>
+      <Link className="back" href="/notices">Back to notices</Link>
       <h1>{n.title}</h1>
       <p className="small muted">Published {fmtDateTime(n.publish_at ?? n.created_at, org.time_zone)}{n.version > 1 ? ` · Version ${n.version}` : ""}</p>
       {n.state === "withdrawn" && <div className="alert bad"><strong>This notice has been withdrawn.</strong> {n.withdrawn_reason}</div>}
       {n.state === "superseded" && (
         <div className="alert warn">This notice has been replaced{replacement ? <> by a <Link href={`/notices/${replacement.id}`}>newer version</Link></> : ""}.</div>
       )}
-      <div className="card"><RichText text={n.body} /></div>
+      <div className="card prose"><RichText text={n.body} /></div>
     </article>
   );
 }

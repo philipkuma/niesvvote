@@ -1,4 +1,5 @@
 // Usage: tsx scripts/import-members.ts <org-slug> <file.csv> [--dry-run] [--operator "Name"]
+// CSV columns: membership_id, full_name, email, telephone, category, branch
 import { readFileSync } from "node:fs";
 import { sql } from "../src/lib/db";
 import { importMembers } from "../src/lib/members-import";
