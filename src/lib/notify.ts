@@ -4,7 +4,7 @@
 
 export type SendResult = { status: "sent" | "logged" | "failed"; providerRef?: string; error?: string };
 
-export type EmailMessage = { to: string; subject: string; text: string; fromName?: string };
+export type EmailMessage = { to: string; subject: string; text: string; fromName?: string; fromAddress?: string | null };
 export type SmsMessage = { to: string; text: string; senderId?: string };
 
 const isProd = () => process.env.NODE_ENV === "production";
@@ -21,7 +21,7 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
     return { status: "logged" };
   }
   try {
-    const from = `${m.fromName ?? "Election Portal"} <${process.env.EMAIL_FROM}>`;
+    const from = `${m.fromName ?? "Election Portal"} <${m.fromAddress || process.env.EMAIL_FROM}>`;
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

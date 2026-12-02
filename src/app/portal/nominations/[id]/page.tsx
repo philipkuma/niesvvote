@@ -38,6 +38,7 @@ export default async function NominationPage({ params, searchParams }: { params:
       <h1>Nomination form {form.serial_no}</h1>
       <p className="lede">Office of {pos.title}</p>
       {err && <div className="alert bad" role="alert">{err}</div>}
+      {ok === "saved" && <div className="alert ok" role="status">Your answers have been saved.</div>}
       {ok === "fee" && <div className="alert ok" role="status">Your payment details have been received. The Committee will verify them and release your form.</div>}
 
       <div className="card">

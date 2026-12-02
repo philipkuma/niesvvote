@@ -93,3 +93,21 @@ export async function withdraw(orgId: string, staffId: string, id: string, reaso
     await audit({ organisationId: orgId, actorType: "staff", actorId: staffId, action: "notice.withdrawn", targetType: "notice", targetId: id, reason, ip }, tx);
   });
 }
+
+/** Help content (FAQs and pages) is operational guidance, not an official notice: editors publish it directly. */
+export const DIRECT_PUBLISH_KINDS: Notice["kind"][] = ["faq", "page"];
+
+export async function publishDirect(orgId: string, staffId: string, id: string, ip: string | null) {
+  await sql.begin(async (tx) => {
+    const [n] = await tx<Notice[]>`select * from notices where id = ${id} and organisation_id = ${orgId} for update`;
+    if (!n || n.state !== "draft") throw new NoticeError("Only drafts can be published.");
+    if (!DIRECT_PUBLISH_KINDS.includes(n.kind)) throw new NoticeError("Notices and guidelines need a second person to approve them.");
+    await tx`update notices set state = 'published', authored_by = coalesce(authored_by, ${staffId}), publish_at = coalesce(publish_at, now()), updated_at = now()
+             where id = ${id}`;
+    if (n.supersedes_id) {
+      await tx`update notices set state = 'superseded', updated_at = now() where id = ${n.supersedes_id} and organisation_id = ${orgId} and state = 'published'`;
+    }
+    await audit({ organisationId: orgId, electionId: n.election_id, actorType: "staff", actorId: staffId, action: "notice.published_direct",
+      targetType: "notice", targetId: id, detail: { kind: n.kind, title: n.title, supersedes_id: n.supersedes_id }, ip }, tx);
+  });
+}

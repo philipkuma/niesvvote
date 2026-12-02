@@ -5,15 +5,16 @@ import { currentElection, phases, positions } from "@/lib/elections";
 import { canEditOnline, formForMember, prefillValue } from "@/lib/nominations";
 import { memberError } from "@/lib/messages";
 import { saveOnlineDraft } from "../../../actions";
+import { DraftAutosave } from "@/components/DraftAutosave";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditDraft({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string; ok?: string }> }) {
   const { id } = await params;
   const { e: errCode, ok } = await searchParams;
-  const org = await getOrg();
-  const m = await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const org = await getOrg();
+  const m = await requireMember(`/portal/nominations/${id}/edit`);
   const form = await formForMember(org.id, m.id, id);
   const e = await currentElection(org.id);
   if (!form || !e) notFound();
@@ -27,10 +28,13 @@ export default async function EditDraft({ params, searchParams }: { params: Prom
     <>
       <Link className="back" href={`/portal/nominations/${form.id}`}>Back to form {form.serial_no}</Link>
       <h1>Nomination form: {pos.title}</h1>
-      <p className="muted">Serial no. <span className="mono">{form.serial_no}</span>. Save as often as you like. Nothing is submitted until submission opens and you confirm.</p>
+      <p className="muted">Serial no. <span className="mono">{form.serial_no}</span>. Your answers save as you type, and nothing is submitted until
+        submission opens and you confirm. Fields marked * are required.</p>
       {err && <div className="alert bad" role="alert">{err}</div>}
       {ok && <div className="alert ok" role="status">Draft saved.</div>}
-      <form action={saveOnlineDraft}>
+      <DraftAutosave formElementId="draft-form" formId={form.id} serverUpdatedAt={new Date(form.updated_at).toISOString()}
+        signInHref={`/login?next=${encodeURIComponent(`/portal/nominations/${form.id}/edit`)}`} />
+      <form action={saveOnlineDraft} id="draft-form">
         <input type="hidden" name="form_id" value={form.id} />
         {e.nomination_form.sections.map((s) => (
           <fieldset key={s.key}>
@@ -66,7 +70,10 @@ export default async function EditDraft({ params, searchParams }: { params: Prom
             })}
           </fieldset>
         ))}
-        <div className="actions"><button className="btn primary" type="submit">Save draft</button></div>
+        <div className="actions">
+          <button className="btn primary" type="submit">Save and close</button>
+          <Link className="btn secondary" href={`/portal/nominations/${form.id}`}>Back to form summary</Link>
+        </div>
       </form>
     </>
   );

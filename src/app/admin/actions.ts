@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { requestOtp, verifyOtp } from "@/lib/otp";
 import { createSession, revokeSession } from "@/lib/session";
 import { clearSessionCookie, clientIp, getOrg, readSessionToken, requireStaff, setSessionCookie, userAgent } from "@/lib/request";
-import { approveAndPublish, createNotice, NoticeError, returnToDraft, submitForApproval, updateDraft, withdraw } from "@/lib/notices";
+import { approveAndPublish, createNotice, NoticeError, publishDirect, returnToDraft, submitForApproval, updateDraft, withdraw } from "@/lib/notices";
 import { decideFee, NominationError } from "@/lib/nominations";
 import { currentElection } from "@/lib/elections";
 
@@ -103,7 +103,10 @@ export async function noticeTransition(fd: FormData) {
   const op = String(fd.get("op"));
   const reason = String(fd.get("reason") ?? "");
   const ip = await clientIp();
-  if (op === "submit") {
+  if (op === "publish") {
+    const u = await requireStaff("content_editor", "election_admin");
+    await noticeAction(() => publishDirect(org.id, u.id, id, ip), `/admin/notices/${id}`, "published");
+  } else if (op === "submit") {
     const u = await requireStaff("content_editor", "election_admin");
     await noticeAction(() => submitForApproval(org.id, u.id, id, ip), `/admin/notices/${id}`, "submitted");
   } else if (op === "approve") {
@@ -113,7 +116,7 @@ export async function noticeTransition(fd: FormData) {
     const u = await requireStaff("content_approver");
     await noticeAction(() => returnToDraft(org.id, u.id, id, reason, ip), `/admin/notices/${id}`, "returned");
   } else if (op === "withdraw") {
-    const u = await requireStaff("content_approver");
+    const u = await requireStaff("content_approver", "content_editor", "election_admin");
     await noticeAction(() => withdraw(org.id, u.id, id, reason, ip), `/admin/notices/${id}`, "withdrawn");
   }
 }

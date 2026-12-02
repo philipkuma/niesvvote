@@ -56,9 +56,20 @@ export const currentMember = cache(async (): Promise<Member | null> => {
   return m ?? null;
 });
 
-export async function requireMember(): Promise<Member> {
+/** Only same-site member pages may be used as a return path after sign-in. */
+export function safeNext(next: string | null | undefined): string | null {
+  return next && /^\/portal(\/[A-Za-z0-9/_-]*)?$/.test(next) ? next : null;
+}
+
+export async function requireMember(next?: string): Promise<Member> {
   const m = await currentMember();
-  if (!m) redirect("/login");
+  if (!m) {
+    const hadSession = !!(await readSessionToken("member"));
+    const q = new URLSearchParams();
+    if (hadSession) q.set("e", "session");
+    if (safeNext(next)) q.set("next", next!);
+    redirect(`/login${q.size ? `?${q}` : ""}`);
+  }
   return m;
 }
 

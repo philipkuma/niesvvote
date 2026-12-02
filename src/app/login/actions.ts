@@ -5,9 +5,10 @@ import { sql } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requestOtp, verifyOtp } from "@/lib/otp";
 import { createSession, revokeSession } from "@/lib/session";
-import { clearSessionCookie, clientIp, getOrg, readSessionToken, setSessionCookie, userAgent } from "@/lib/request";
+import { clearSessionCookie, clientIp, getOrg, readSessionToken, safeNext, setSessionCookie, userAgent } from "@/lib/request";
 
 const OTP_COOKIE = "mp_otp";
+const NEXT_COOKIE = "mp_next";
 const LOOKUP_FAILS_PER_IP = 20;
 
 export async function startMemberLogin(formData: FormData) {
@@ -35,9 +36,13 @@ export async function startMemberLogin(formData: FormData) {
 
   const r = await requestOtp(org, { type: "member", id: m.id, email: m.email, phone: m.phone, displayName: m.first_name }, ip);
   if (!r.ok) redirect(`/login?e=${r.reason}`);
-  (await cookies()).set(OTP_COOKIE, r.challengeId, {
+  const jar = await cookies();
+  jar.set(OTP_COOKIE, r.challengeId, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/login", maxAge: 600,
   });
+  const next = safeNext(String(formData.get("next") ?? ""));
+  if (next) jar.set(NEXT_COOKIE, next, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/login", maxAge: 600 });
+  else jar.delete(NEXT_COOKIE);
   redirect(`/login/verify?to=${encodeURIComponent(r.destinationHint)}&c=${r.channel}`);
 }
 
@@ -57,9 +62,11 @@ export async function verifyMemberLogin(formData: FormData) {
   if (r.subjectType !== "member") redirect("/login?e=invalid");
   const s = await createSession(org.id, "member", r.subjectId, ip, await userAgent());
   await audit({ organisationId: org.id, actorType: "member", actorId: r.subjectId, action: "auth.session.created", ip });
+  const next = safeNext(jar.get(NEXT_COOKIE)?.value);
   jar.delete(OTP_COOKIE);
+  jar.delete(NEXT_COOKIE);
   await setSessionCookie("member", s.token, s.expiresAt);
-  redirect("/portal");
+  redirect(next ?? "/portal");
 }
 
 export async function memberLogout() {

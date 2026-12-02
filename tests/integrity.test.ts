@@ -154,3 +154,16 @@ describe("uploads and tenancy", () => {
     expect(await resolveOrgByHost("unknown.example")).toBeNull();
   });
 });
+
+describe("help content", () => {
+  it("lets editors publish FAQs directly but still requires approval for notices", async () => {
+    const { org, e } = await niesv();
+    const { publishDirect } = await import("@/lib/notices");
+    const editor = await makeStaff(org.id, ["content_editor"]);
+    const faq = await createNotice(org.id, e.id, editor, { kind: "faq", title: "Q?", body: "A.", publishAt: null, pinned: false }, null);
+    await publishDirect(org.id, editor, faq.id, null);
+    expect((await publicNotices(org.id, ["faq"])).some((n) => n.id === faq.id)).toBe(true);
+    const notice = await createNotice(org.id, e.id, editor, { kind: "notice", title: "N", body: "B", publishAt: null, pinned: false }, null);
+    await expect(publishDirect(org.id, editor, notice.id, null)).rejects.toThrow(/second person/);
+  });
+});

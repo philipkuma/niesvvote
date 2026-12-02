@@ -64,5 +64,5 @@ export async function saveOnlineDraft(formData: FormData) {
     if (err instanceof NominationError) redirect(`${back}?e=${err.code}`);
     throw err;
   }
-  redirect(`${back}?ok=1`);
+  redirect(`/portal/nominations/${form.id}?ok=saved`);
 }

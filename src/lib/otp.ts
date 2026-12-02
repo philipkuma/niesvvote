@@ -62,7 +62,7 @@ export async function requestOtp(org: Organisation, s: Subject, ip: string | nul
     `Do not share this code with anyone, including officials or candidates.`;
   const result =
     channel === "email"
-      ? await sendEmail({ to: destination, subject: `${org.short_name} election portal ${purpose === "password_reset" ? "password reset" : "sign-in"} code`, text, fromName: `${org.short_name} Electoral Committee` })
+      ? await sendEmail({ to: destination, subject: `${org.short_name} election portal ${purpose === "password_reset" ? "password reset" : "sign-in"} code`, text, fromName: `${org.short_name} Electoral Committee`, fromAddress: org.email_from })
       : await sendSms({ to: destination, text });
 
   await tx`update otp_challenges set delivery_status = ${result.status}, provider_ref = ${result.providerRef ?? null} where id = ${row.id}`;

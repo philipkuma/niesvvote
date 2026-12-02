@@ -268,3 +268,14 @@ details.card[open] summary { margin-bottom: 8px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Autosave status: sticks to the bottom of the screen while editing */
+.savebar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 10px max(20px, calc(50% - 520px));
+  background: rgba(255,255,255,0.96); backdrop-filter: blur(6px); border-top: 1px solid var(--line);
+  font-size: 14px; color: var(--muted); display: flex; align-items: center; min-height: 44px;
+}
+.savebar .dot { background: var(--ok); margin-right: 6px; }
+.savebar.offline, .savebar.signed_out { color: var(--warn); background: var(--warn-bg); }
+.savebar.closed { color: var(--bad); background: var(--bad-bg); }
+main:has(.savebar) { padding-bottom: 96px; }

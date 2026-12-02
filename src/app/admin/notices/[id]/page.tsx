@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { getOrg, hasRole, requireStaff } from "@/lib/request";
 import { AdminNav } from "@/components/AdminNav";
 import { RichText } from "@/components/RichText";
-import type { Notice } from "@/lib/notices";
+import { DIRECT_PUBLISH_KINDS, type Notice } from "@/lib/notices";
 import { editNotice, noticeTransition } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
   const canEdit = hasRole(u, "content_editor", "election_admin");
   const canApprove = hasRole(u, "content_approver");
   const isAuthor = n.authored_by === u.id;
+  const direct = DIRECT_PUBLISH_KINDS.includes(n.kind);
 
   return (
     <>
@@ -51,7 +52,11 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
       )}
 
       <div className="actions">
-        {n.state === "draft" && canEdit && (
+        {n.state === "draft" && canEdit && direct && (
+          <form action={noticeTransition}><input type="hidden" name="id" value={n.id} /><input type="hidden" name="op" value="publish" />
+            <button className="btn primary" type="submit">Publish</button></form>
+        )}
+        {n.state === "draft" && canEdit && !direct && (
           <form action={noticeTransition}><input type="hidden" name="id" value={n.id} /><input type="hidden" name="op" value="submit" />
             <button className="btn primary" type="submit">Send for approval</button></form>
         )}
@@ -64,7 +69,7 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
         {n.state === "published" && canEdit && <Link className="btn secondary" href={`/admin/notices/new?supersedes=${n.id}`}>Publish a new version</Link>}
       </div>
 
-      {(n.state === "pending_approval" || n.state === "published") && canApprove && (
+      {(n.state === "pending_approval" && canApprove || n.state === "published" && (canApprove || (direct && canEdit))) && (
         <form action={noticeTransition} className="card">
           <input type="hidden" name="id" value={n.id} />
           <input type="hidden" name="op" value={n.state === "published" ? "withdraw" : "return"} />

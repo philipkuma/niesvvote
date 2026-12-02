@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { currentMember, getOrg } from "@/lib/request";
+import { currentMember, getOrg, safeNext } from "@/lib/request";
 import { startMemberLogin } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -14,18 +14,20 @@ const ERRORS: Record<string, string> = {
   expired: "Your code has expired. Request a new one.",
   locked: "Too many incorrect codes were entered. Request a new code.",
   invalid: "That sign-in attempt is no longer valid. Start again.",
+  session: "Your session ended after a period of inactivity. Sign in again to continue where you left off.",
 };
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  if (await currentMember()) redirect("/portal");
+export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
+  const { e, next } = await searchParams;
+  if (await currentMember()) redirect(safeNext(next) ?? "/portal");
   const org = await getOrg();
-  const { e } = await searchParams;
   return (
     <>
       <h1>Member sign-in</h1>
       <p className="lede">Sign in with your {org.short_name} membership number and surname. We will send a one-time code to the contact details on your membership record.</p>
-      {e && ERRORS[e] && <div className="alert bad" role="alert">{ERRORS[e]}</div>}
+      {e && ERRORS[e] && <div className={`alert ${e === "session" ? "info" : "bad"}`} role="alert">{ERRORS[e]}</div>}
       <form action={startMemberLogin} className="card" style={{ maxWidth: 480 }}>
+        {safeNext(next) && <input type="hidden" name="next" value={safeNext(next)!} />}
         <label htmlFor="membership_no">Membership number</label>
         <input id="membership_no" name="membership_no" type="text" autoComplete="username" required maxLength={40} />
         <label htmlFor="surname">Surname</label>

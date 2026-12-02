@@ -10,9 +10,10 @@ export type Organisation = {
   terminology: Record<string, string>;
   contacts: Record<string, string>;
   otp_channel: "email" | "sms" | "email_then_sms" | "sms_then_email";
+  email_from: string | null;
 };
 
-const cols = sql`id, slug, name, short_name, time_zone, brand, terminology, contacts, otp_channel`;
+const cols = sql`id, slug, name, short_name, time_zone, brand, terminology, contacts, otp_channel, email_from`;
 
 /**
  * Resolve the tenant from the request host. Each organisation is reached on
