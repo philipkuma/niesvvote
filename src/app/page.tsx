@@ -45,7 +45,7 @@ export default async function Home() {
           </div>
           {nominationsOpen && (
             <p className="audience">Nomination forms are for Fellows who are financial members.
-              {votingPhase?.starts_at ? ` Every financial member can vote online from ${fmtRange(votingPhase.starts_at, votingPhase.ends_at, org.time_zone)}.` : ""}</p>
+              {votingPhase?.starts_at ? ` Every financial member can vote online, ${fmtRange(votingPhase.starts_at, votingPhase.ends_at, org.time_zone)}.` : ""}</p>
           )}
         </div>
       </section>
