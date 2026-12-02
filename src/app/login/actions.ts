@@ -74,3 +74,26 @@ export async function memberLogout() {
   await clearSessionCookie("member");
   redirect("/");
 }
+
+/** Sends a fresh code for the sign-in already in progress, without re-entering details. */
+export async function resendMemberCode(formData: FormData) {
+  const org = await getOrg();
+  const ip = await clientIp();
+  const jar = await cookies();
+  const challengeId = jar.get(OTP_COOKIE)?.value;
+  if (!challengeId || !/^[0-9a-f-]{36}$/i.test(challengeId)) redirect("/login?e=expired");
+  const [c] = await sql<{ subject_id: string }[]>`
+    select subject_id from otp_challenges
+    where id = ${challengeId} and organisation_id = ${org.id} and subject_type = 'member' and purpose = 'login'`;
+  if (!c) redirect("/login?e=expired");
+  const [m] = await sql<{ id: string; email: string | null; phone: string | null; first_name: string }[]>`
+    select id, email, phone, first_name from members where id = ${c.subject_id} and organisation_id = ${org.id} and status = 'active'`;
+  if (!m) redirect("/login?e=invalid");
+  const to = String(formData.get("to") ?? "").slice(0, 80);
+  const r = await requestOtp(org, { type: "member", id: m.id, email: m.email, phone: m.phone, displayName: m.first_name }, ip);
+  if (!r.ok) redirect(`/login/verify?e=${r.reason}&to=${encodeURIComponent(to)}`);
+  jar.set(OTP_COOKIE, r.challengeId, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/login", maxAge: 600,
+  });
+  redirect(`/login/verify?to=${encodeURIComponent(r.destinationHint)}&c=${r.channel}&resent=1`);
+}

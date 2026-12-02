@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { clientIp, getOrg, requireStaff } from "@/lib/request";
 import { importMembers } from "@/lib/members-import";
 import { audit } from "@/lib/audit";
+import { decideFinancialChange, MemberAdminError, requestFinancialChange, updateContact } from "@/lib/member-admin";
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 
@@ -30,4 +31,43 @@ export async function uploadMembers(fd: FormData) {
     throw err;
   }
   redirect(`/admin/members/reports/${reportId}`);
+}
+
+async function memberAction(memberId: string, fn: () => Promise<unknown>, ok: string) {
+  try { await fn(); } catch (err) {
+    if (err instanceof MemberAdminError) redirect(`/admin/members/${memberId}?e=${err.code}`);
+    throw err;
+  }
+  redirect(`/admin/members/${memberId}?ok=${ok}`);
+}
+
+export async function saveContact(fd: FormData) {
+  const org = await getOrg();
+  const u = await requireStaff("register_officer", "election_admin");
+  const id = String(fd.get("member_id") ?? "");
+  await memberAction(id, async () => updateContact(org.id, u.id, id, {
+    email: String(fd.get("email") ?? ""), phone: String(fd.get("phone") ?? ""), reason: String(fd.get("reason") ?? ""),
+  }, await clientIp()), "contact");
+}
+
+export async function proposeFinancial(fd: FormData) {
+  const org = await getOrg();
+  const u = await requireStaff("register_officer", "election_admin");
+  const id = String(fd.get("member_id") ?? "");
+  await memberAction(id, async () => requestFinancialChange(org.id, u.id, id, fd.get("to") === "true",
+    String(fd.get("reason") ?? ""), await clientIp()), "requested");
+}
+
+export async function decideFinancial(fd: FormData) {
+  const org = await getOrg();
+  const u = await requireStaff("register_officer", "returning_officer", "election_admin");
+  const id = String(fd.get("member_id") ?? "");
+  const back = String(fd.get("back") ?? "") === "list" ? "/admin/members" : null;
+  try {
+    await decideFinancialChange(org.id, u.id, String(fd.get("change_id") ?? ""), fd.get("decision") === "approve", await clientIp());
+  } catch (err) {
+    if (err instanceof MemberAdminError) redirect(`${back ?? `/admin/members/${id}`}?e=${err.code}`);
+    throw err;
+  }
+  redirect(`${back ?? `/admin/members/${id}`}?ok=${fd.get("decision") === "approve" ? "approved" : "rejected"}`);
 }

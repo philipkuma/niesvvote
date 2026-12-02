@@ -5,7 +5,6 @@ import { allowedModes, candidateIssuanceBlocks, formsForMember } from "@/lib/nom
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
 import { requestForm } from "./actions";
-import { memberLogout } from "../login/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,24 +29,52 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const blocks = e ? candidateIssuanceBlocks(e, m) : [];
   const err = memberError(errCode);
 
+  const voting = ph.find((p) => p.code === "voting");
+  const issuance = ph.find((p) => p.code === "nomination_issuance");
+  const isFellow = (e?.candidate_eligibility.grades ?? []).some((g) => g.toLowerCase() === (m.grade ?? "").toLowerCase());
+  const canStand = blocks.length === 0;
+  const showNominations = !!e && (canStand || forms.length > 0);
+
   return (
     <>
-      <h1>Welcome, {m.title ? `${m.title} ` : ""}{m.first_name} {m.last_name}</h1>
-      <div className="card">
-        <dl className="kv">
-          <dt>Membership no.</dt><dd>{m.membership_no}</dd>
-          <dt>Grade</dt><dd>{m.grade ?? "Not recorded"}</dd>
-          <dt>Branch</dt><dd>{m.branch ?? "Not recorded"}</dd>
-          <dt>Financial status</dt>
-          <dd>{m.is_financial ? "Financial member" : "Not shown as financial"}{m.financial_as_of ? ` (as of ${fmtDate(m.financial_as_of, org.time_zone)})` : ""}</dd>
-        </dl>
-        <p className="small muted">If any of these details are wrong, contact the Electoral Committee. Only the Committee can change your record.</p>
-        <form action={memberLogout}><button className="btn secondary small" type="submit">Sign out</button></form>
+      <div className="page-head">
+        <h1>Welcome, {m.title ? `${m.title} ` : ""}{m.first_name !== "-" ? `${m.first_name} ` : ""}{m.last_name}</h1>
+        <p className="muted">Membership ID {m.membership_no}{m.grade ? `, ${m.grade}` : ""}{m.branch ? `, ${m.branch} branch` : ""}</p>
       </div>
 
       {err && <div className="alert bad" role="alert">{err}</div>}
 
       {e && (
+        <>
+          <h2 style={{ marginTop: 0 }}>Your part in this election</h2>
+          <div className="grid two">
+            <div className="card">
+              <h3>Voting</h3>
+              {m.is_financial ? (
+                <p>You are on the list of financial members, so you can vote.
+                  {voting?.starts_at && <> Voting is online from <strong>{fmtDateTime(voting.starts_at, org.time_zone)}</strong> to <strong>{fmtDateTime(voting.ends_at, org.time_zone)}</strong>.</>}
+                  {" "}The Electoral Committee will send voting instructions before then.</p>
+              ) : (
+                <p>Your record does not show you as a professional financial member, so you are not on the list of voters. If you have paid your dues, contact the Electoral Committee to have your record checked.</p>
+              )}
+            </div>
+            <div className="card">
+              <h3>Standing for office</h3>
+              {canStand ? (
+                <p>You can obtain a nomination form for {pos.map((p) => p.title).join(" or ")}.
+                  {issuance?.ends_at && <> Forms are issued until <strong>{fmtDateTime(issuance.ends_at, org.time_zone)}</strong>.</>}</p>
+              ) : isFellow ? (
+                <p>Nominations are open to Fellows who are financial members. Your record does not show you as financial, so you cannot obtain a nomination form. If you have paid your dues, contact the Electoral Committee.</p>
+              ) : (
+                <p>Nominations for {pos.map((p) => p.title).join(" or ")} are open to Fellows only, so there is nothing you need to do here.
+                  {m.is_financial ? " Your part is to vote." : ""}</p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {showNominations && e && (
         <>
           <h2>Nomination forms</h2>
           {forms.length > 0 && (
@@ -83,13 +110,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
                   <p className="small">A nomination fee of <strong>{fmtNaira(e.fee.amount_kobo)}</strong> applies
                     {e.fee.gate === "before_submission" ? ", payable before you submit." : ". Your form is released once the Committee verifies your payment."}</p>
                 )}
-                {blocks.length > 0 ? (
-                  <div className="alert warn">
-                    <strong>You cannot obtain a form for this office:</strong>
-                    <ul>{blocks.map((b) => <li key={b}>{b}</li>)}</ul>
-                    If you believe your record is wrong, contact the Electoral Committee.
-                  </div>
-                ) : !open ? (
+                {!canStand ? null : !open ? (
                   <p className="muted">Nomination forms are not being issued at the moment.</p>
                 ) : (
                   <form action={requestForm}>
@@ -103,7 +124,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
                             {mode === "online" ? "Complete it online" : "Download a pre-filled PDF, then upload the signed copy"}
                             <span className="hint">
                               {mode === "online"
-                                ? "Fill in each section in the portal and save as you go. Your sponsor, co-sponsor and agent confirm online."
+                                ? "Fill in each part in the portal. Your answers save automatically as you type."
                                 : "Print, complete and sign the form, then upload a scan when submission opens."}
                             </span>
                           </span>
@@ -118,6 +139,20 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
           })}
         </>
       )}
+
+      <h2>Your membership record</h2>
+      <div className="card">
+        <dl className="kv">
+          <dt>Membership ID</dt><dd>{m.membership_no}</dd>
+          <dt>Category</dt><dd>{m.grade ?? "Not recorded"}</dd>
+          <dt>Branch</dt><dd>{m.branch ?? "Not recorded"}</dd>
+          <dt>Email</dt><dd>{m.email ?? "Not recorded"}</dd>
+          <dt>Telephone</dt><dd>{m.phone ?? "Not recorded"}</dd>
+          <dt>Financial status</dt>
+          <dd>{m.is_financial ? "Financial member" : "Not shown as financial"}{m.financial_as_of ? ` (as of ${fmtDate(m.financial_as_of, org.time_zone)})` : ""}</dd>
+        </dl>
+        <p className="small muted">If any of these details are wrong, contact the Electoral Committee. Only the Committee can change your record.</p>
+      </div>
     </>
   );
 }

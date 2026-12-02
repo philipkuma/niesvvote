@@ -36,7 +36,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           <div className="stat"><b>{counts.members.toLocaleString("en-NG")}</b><span>Active members</span></div>
           <div className="stat"><b>{counts.financial.toLocaleString("en-NG")}</b><span>Financial</span></div>
           <div className="stat"><b>{counts.no_email.toLocaleString("en-NG")}</b><span>Without email</span></div>
-          <div className="stat"><b>{counts.no_contact.toLocaleString("en-NG")}</b><span>Cannot sign in</span></div>
+          <a className="stat" href="/admin/members" style={{ textDecoration: "none" }}><b>{counts.no_contact.toLocaleString("en-NG")}</b><span>Cannot sign in (view list)</span></a>
         </div>
         <p className="small muted" style={{ marginTop: 16 }}>Members without an email cannot receive sign-in codes by email. Members with neither email nor telephone cannot sign in.</p>
       </div>

@@ -19,6 +19,7 @@ export default async function Home() {
   const next = ph.find((p) => p.status === "upcoming");
   const guideline = notices.find((n) => n.kind === "guideline");
   const nominationsOpen = openNow.some((p) => p.code === "nomination_issuance");
+  const votingPhase = ph.find((p) => p.code === "voting");
 
   return (
     <>
@@ -42,6 +43,10 @@ export default async function Home() {
             {nominationsOpen && <Link className="btn primary" href="/portal">Obtain a nomination form</Link>}
             {guideline && <Link className="btn secondary" href={`/notices/${guideline.id}`}>Read the guidelines</Link>}
           </div>
+          {nominationsOpen && (
+            <p className="audience">Nomination forms are for Fellows who are financial members.
+              {votingPhase?.starts_at ? ` Every financial member can vote online from ${fmtRange(votingPhase.starts_at, votingPhase.ends_at, org.time_zone)}.` : ""}</p>
+          )}
         </div>
       </section>
 

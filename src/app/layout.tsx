@@ -4,6 +4,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { currentMember, getOrg } from "@/lib/request";
+import { memberLogout } from "./login/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const org = await getOrg();
@@ -37,7 +38,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav aria-label="Main">
               <Link href="/notices">Notices</Link>
               <Link href="/help">Help</Link>
-              {member ? <Link className="cta" href="/portal">My portal</Link> : <Link className="cta" href="/login">Member sign-in</Link>}
+              {member ? (
+                <>
+                  <Link className="cta" href="/portal">My portal</Link>
+                  <form action={memberLogout}><button className="navlink" type="submit">Sign out</button></form>
+                </>
+              ) : <Link className="cta" href="/login">Member sign-in</Link>}
             </nav>
           </div>
         </header>
