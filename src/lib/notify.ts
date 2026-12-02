@@ -4,7 +4,7 @@
 
 export type SendResult = { status: "sent" | "logged" | "failed"; providerRef?: string; error?: string };
 
-export type EmailMessage = { to: string; subject: string; text: string; fromName?: string; fromAddress?: string | null };
+export type EmailMessage = { to: string; subject: string; text: string; html?: string; fromName?: string; fromAddress?: string | null; replyTo?: string | null };
 export type SmsMessage = { to: string; text: string; senderId?: string };
 
 const isProd = () => process.env.NODE_ENV === "production";
@@ -25,12 +25,47 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text }),
+      body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}), ...(m.replyTo ? { reply_to: m.replyTo } : {}) }),
     });
     const body = (await r.json().catch(() => ({}))) as { id?: string; message?: string };
     return r.ok ? { status: "sent", providerRef: body.id } : { status: "failed", error: body.message ?? `HTTP ${r.status}` };
   } catch (e) {
     return { status: "failed", error: (e as Error).message };
+  }
+}
+
+export type BatchEmail = { to: string; subject: string; text: string; html: string; from: string; replyTo?: string | null };
+export type BatchResult = { status: "sent" | "logged"; ids: (string | null)[] } | { status: "failed"; retryable: boolean; error: string; retryAfterMs?: number };
+
+/**
+ * Sends up to 100 emails in one Resend batch call. The idempotency key makes a retried
+ * batch a no-op at Resend, so a request that dies mid-send never emails anyone twice.
+ */
+export async function sendEmailBatch(items: BatchEmail[], idempotencyKey: string): Promise<BatchResult> {
+  if (items.length === 0) return { status: "sent", ids: [] };
+  if (items.length > 100) throw new Error("A batch holds at most 100 emails.");
+  const key = process.env.RESEND_API_KEY;
+  if (!key) {
+    if (isProd()) return { status: "failed", retryable: false, error: "No email provider configured" };
+    for (const m of items) devOutbox.push({ channel: "email", to: m.to, text: m.text });
+    console.info(`[dev email batch] ${items.length} emails, key=${idempotencyKey}`);
+    return { status: "logged", ids: items.map(() => null) };
+  }
+  try {
+    const r = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(items.map((m) => ({
+        from: m.from, to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}),
+      }))),
+    });
+    const body = (await r.json().catch(() => ({}))) as { data?: { id: string }[]; message?: string };
+    if (r.ok) return { status: "sent", ids: items.map((_, i) => body.data?.[i]?.id ?? null) };
+    const retryable = r.status === 429 || r.status >= 500;
+    const ra = Number(r.headers.get("retry-after"));
+    return { status: "failed", retryable, error: body.message ?? `HTTP ${r.status}`, retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined };
+  } catch (e) {
+    return { status: "failed", retryable: true, error: (e as Error).message };
   }
 }
 

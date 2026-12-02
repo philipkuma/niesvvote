@@ -97,3 +97,8 @@ export async function requireStaff(...anyOf: string[]): Promise<Staff> {
 export function hasRole(u: Staff, ...anyOf: string[]) {
   return u.roles.includes("org_owner") || anyOf.some((r) => u.roles.includes(r));
 }
+
+/** The organisation owner is exempt from second-person approval steps. Their actions are audited as owner overrides. */
+export function isOwner(u: Staff) {
+  return u.roles.includes("org_owner");
+}

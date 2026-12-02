@@ -16,6 +16,7 @@ export async function AdminNav({ user }: { user: Staff }) {
     { href: "/admin", label: "Dashboard" },
     { href: "/admin/members", label: "Members" },
     { href: "/admin/notices", label: "Notices" },
+    { href: "/admin/announcements", label: "Announcements" },
     ...(e?.fee.required ? [{ href: "/admin/fees", label: "Fees" }] : []),
     { href: "/admin/nominations", label: "Nomination forms" },
     { href: "/admin/audit", label: "Audit log" },

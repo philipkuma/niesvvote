@@ -61,18 +61,18 @@ export async function submitForApproval(orgId: string, staffId: string, id: stri
 }
 
 /** Maker-checker: the approver must differ from the last author. Publishing a new version supersedes the old one. */
-export async function approveAndPublish(orgId: string, staffId: string, id: string, ip: string | null) {
+export async function approveAndPublish(orgId: string, staffId: string, id: string, ip: string | null, owner = false) {
   await sql.begin(async (tx) => {
     const [n] = await tx<Notice[]>`select * from notices where id = ${id} and organisation_id = ${orgId} for update`;
     if (!n || n.state !== "pending_approval") throw new NoticeError("This notice is not awaiting approval.");
-    if (n.authored_by === staffId) throw new NoticeError("You cannot approve content you wrote or last edited. Another approver must do this.");
-    await tx`update notices set state = 'published', approved_by = ${staffId}, approved_at = now(), publish_at = coalesce(publish_at, now()), updated_at = now()
+    if (n.authored_by === staffId && !owner) throw new NoticeError("You cannot approve content you wrote or last edited. Another approver must do this.");
+    await tx`update notices set state = 'published', approved_by = ${staffId}, approved_at = now(), owner_override = ${n.authored_by === staffId}, publish_at = coalesce(publish_at, now()), updated_at = now()
              where id = ${id}`;
     if (n.supersedes_id) {
       await tx`update notices set state = 'superseded', updated_at = now() where id = ${n.supersedes_id} and organisation_id = ${orgId} and state = 'published'`;
     }
     await audit({ organisationId: orgId, electionId: n.election_id, actorType: "staff", actorId: staffId, action: "notice.published", targetType: "notice", targetId: id,
-      detail: { supersedes_id: n.supersedes_id, title: n.title }, ip }, tx);
+      detail: { supersedes_id: n.supersedes_id, title: n.title, ...(owner && n.authored_by === staffId ? { owner_override: true } : {}) }, ip }, tx);
   });
 }
 
@@ -94,20 +94,23 @@ export async function withdraw(orgId: string, staffId: string, id: string, reaso
   });
 }
 
-/** Help content (FAQs and pages) is operational guidance, not an official notice: editors publish it directly. */
+/** Help content (FAQs and pages) is operational guidance, not an official notice: editors publish it directly.
+ *  The organisation owner may publish any kind directly; that is recorded as an owner override. */
 export const DIRECT_PUBLISH_KINDS: Notice["kind"][] = ["faq", "page"];
 
-export async function publishDirect(orgId: string, staffId: string, id: string, ip: string | null) {
+export async function publishDirect(orgId: string, staffId: string, id: string, ip: string | null, owner = false) {
   await sql.begin(async (tx) => {
     const [n] = await tx<Notice[]>`select * from notices where id = ${id} and organisation_id = ${orgId} for update`;
     if (!n || n.state !== "draft") throw new NoticeError("Only drafts can be published.");
-    if (!DIRECT_PUBLISH_KINDS.includes(n.kind)) throw new NoticeError("Notices and guidelines need a second person to approve them.");
-    await tx`update notices set state = 'published', authored_by = coalesce(authored_by, ${staffId}), publish_at = coalesce(publish_at, now()), updated_at = now()
+    const override = !DIRECT_PUBLISH_KINDS.includes(n.kind);
+    if (override && !owner) throw new NoticeError("Notices and guidelines need a second person to approve them.");
+    await tx`update notices set state = 'published', authored_by = coalesce(authored_by, ${staffId}),
+             approved_by = ${override ? staffId : null}, approved_at = ${override ? new Date() : null}, owner_override = ${override}, publish_at = coalesce(publish_at, now()), updated_at = now()
              where id = ${id}`;
     if (n.supersedes_id) {
       await tx`update notices set state = 'superseded', updated_at = now() where id = ${n.supersedes_id} and organisation_id = ${orgId} and state = 'published'`;
     }
     await audit({ organisationId: orgId, electionId: n.election_id, actorType: "staff", actorId: staffId, action: "notice.published_direct",
-      targetType: "notice", targetId: id, detail: { kind: n.kind, title: n.title, supersedes_id: n.supersedes_id }, ip }, tx);
+      targetType: "notice", targetId: id, detail: { kind: n.kind, title: n.title, supersedes_id: n.supersedes_id, ...(override ? { owner_override: true } : {}) }, ip }, tx);
   });
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
-import { getOrg, hasRole, requireStaff } from "@/lib/request";
+import { getOrg, hasRole, isOwner, requireStaff } from "@/lib/request";
 import { AdminNav } from "@/components/AdminNav";
 import { RichText } from "@/components/RichText";
 import { DIRECT_PUBLISH_KINDS, type Notice } from "@/lib/notices";
@@ -25,8 +25,9 @@ export default async function NoticeAdmin({ params, searchParams }: { params: Pr
   if (!n) notFound();
   const canEdit = hasRole(u, "content_editor", "election_admin");
   const canApprove = hasRole(u, "content_approver");
-  const isAuthor = n.authored_by === u.id;
-  const direct = DIRECT_PUBLISH_KINDS.includes(n.kind);
+  const owner = isOwner(u);
+  const isAuthor = n.authored_by === u.id && !owner;
+  const direct = DIRECT_PUBLISH_KINDS.includes(n.kind) || owner;
 
   return (
     <>

@@ -83,41 +83,56 @@ export async function updateContact(
   });
 }
 
-/** Proposes a financial-status change. A different staff member must approve it. */
+/** Proposes a financial-status change. A different staff member must approve it,
+ *  except for the organisation owner, whose change applies at once and is recorded as an owner override. */
 export async function requestFinancialChange(
-  orgId: string, staffId: string, memberId: string, makeFinancial: boolean, reason: string, ip: string | null,
-) {
+  orgId: string, staffId: string, memberId: string, makeFinancial: boolean, reason: string, ip: string | null, owner = false,
+): Promise<"pending" | "applied"> {
   if (!reason.trim()) throw new MemberAdminError("reason", "Give a reason, for example the receipt or list the change is based on.");
-  await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     const [m] = await tx<{ is_financial: boolean }[]>`select is_financial from members where id = ${memberId} and organisation_id = ${orgId} for update`;
     if (!m) throw new MemberAdminError("missing", "Member not found.");
     if (m.is_financial === makeFinancial) throw new MemberAdminError("nochange", "The member already has that status.");
     const [open] = await tx`select 1 from member_status_changes where member_id = ${memberId} and field = 'is_financial' and state = 'pending'`;
     if (open) throw new MemberAdminError("pending", "A financial-status change for this member is already awaiting approval.");
+    if (owner) {
+      const [c] = await tx<{ id: string }[]>`
+        insert into member_status_changes (organisation_id, member_id, field, old_value, new_value, reason, state, requested_by, approved_by, decided_at, owner_override)
+        values (${orgId}, ${memberId}, 'is_financial', ${String(m.is_financial)}, ${String(makeFinancial)}, ${reason.trim()}, 'approved', ${staffId}, ${staffId}, now(), true)
+        returning id`;
+      await tx`update members set is_financial = ${makeFinancial}, financial_as_of = (now() at time zone 'Africa/Lagos')::date, updated_at = now()
+               where id = ${memberId}`;
+      await audit({ organisationId: orgId, actorType: "staff", actorId: staffId, action: "member.financial_change_approved", targetType: "member",
+        targetId: memberId, reason: reason.trim(), detail: { change_id: c.id, to: makeFinancial, owner_override: true }, ip }, tx);
+      return "applied" as const;
+    }
     const [c] = await tx<{ id: string }[]>`
       insert into member_status_changes (organisation_id, member_id, field, old_value, new_value, reason, state, requested_by)
       values (${orgId}, ${memberId}, 'is_financial', ${String(m.is_financial)}, ${String(makeFinancial)}, ${reason.trim()}, 'pending', ${staffId})
       returning id`;
     await audit({ organisationId: orgId, actorType: "staff", actorId: staffId, action: "member.financial_change_requested", targetType: "member",
       targetId: memberId, reason: reason.trim(), detail: { change_id: c.id, to: makeFinancial }, ip }, tx);
+    return "pending" as const;
   });
 }
 
-export async function decideFinancialChange(orgId: string, staffId: string, changeId: string, approve: boolean, ip: string | null) {
+export async function decideFinancialChange(orgId: string, staffId: string, changeId: string, approve: boolean, ip: string | null, owner = false) {
   await sql.begin(async (tx) => {
     const [c] = await tx<{ id: string; member_id: string; requested_by: string | null; new_value: string; state: string }[]>`
       select id, member_id, requested_by, new_value, state from member_status_changes
       where id = ${changeId} and organisation_id = ${orgId} and field = 'is_financial' for update`;
     if (!c || c.state !== "pending") throw new MemberAdminError("state", "This change is no longer awaiting approval.");
-    if (c.requested_by === staffId) throw new MemberAdminError("self", "You requested this change, so another Committee member must approve it.");
-    await tx`update member_status_changes set state = ${approve ? "approved" : "rejected"}, approved_by = ${staffId}, decided_at = now() where id = ${c.id}`;
+    const self = c.requested_by === staffId;
+    if (self && !owner) throw new MemberAdminError("self", "You requested this change, so another Committee member must approve it.");
+    await tx`update member_status_changes set state = ${approve ? "approved" : "rejected"}, approved_by = ${staffId}, decided_at = now(), owner_override = ${self}
+             where id = ${c.id}`;
     if (approve) {
       await tx`update members set is_financial = ${c.new_value === "true"}, financial_as_of = (now() at time zone 'Africa/Lagos')::date, updated_at = now()
                where id = ${c.member_id}`;
     }
     await audit({ organisationId: orgId, actorType: "staff", actorId: staffId,
       action: approve ? "member.financial_change_approved" : "member.financial_change_rejected",
-      targetType: "member", targetId: c.member_id, detail: { change_id: c.id }, ip }, tx);
+      targetType: "member", targetId: c.member_id, detail: { change_id: c.id, ...(self ? { owner_override: true } : {}) }, ip }, tx);
   });
 }
 

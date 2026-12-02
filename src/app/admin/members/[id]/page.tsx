@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getOrg, hasRole, requireStaff } from "@/lib/request";
+import { getOrg, hasRole, isOwner, requireStaff } from "@/lib/request";
 import { AdminNav } from "@/components/AdminNav";
 import { memberChanges, memberCodes, memberLastSignIn, memberRecord } from "@/lib/member-admin";
 import { formsForMember } from "@/lib/nominations";
@@ -41,6 +41,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   const pending = changes.find((c) => c.field === "is_financial" && c.state === "pending");
   const canEdit = hasRole(u, "register_officer", "election_admin");
   const canDecide = hasRole(u, "register_officer", "returning_officer", "election_admin");
+  const owner = isOwner(u);
   const name = [m.title, m.last_name.toUpperCase(), m.first_name !== "-" ? m.first_name : ""].filter(Boolean).join(" ");
 
   return (
@@ -112,7 +113,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
           <>
             <p><strong>Awaiting approval:</strong> change to {val("is_financial", pending.new_value)}, requested by {pending.requester ?? "a Committee member"} on {fmtDateTime(pending.created_at, org.time_zone)}.</p>
             <p className="small muted">Reason: {pending.reason}</p>
-            {canDecide && pending.requested_by !== u.id ? (
+            {canDecide && (pending.requested_by !== u.id || owner) ? (
               <form action={decideFinancial} className="actions">
                 <input type="hidden" name="member_id" value={m.id} /><input type="hidden" name="change_id" value={pending.id} />
                 <button className="btn primary" name="decision" value="approve" type="submit">Approve change</button>
@@ -124,10 +125,10 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
           <form action={proposeFinancial}>
             <input type="hidden" name="member_id" value={m.id} />
             <input type="hidden" name="to" value={m.is_financial ? "false" : "true"} />
-            <p>This member is currently <strong>{m.is_financial ? "financial" : "not financial"}</strong>. A change needs a second Committee member to approve it.</p>
+            <p>This member is currently <strong>{m.is_financial ? "financial" : "not financial"}</strong>. {owner ? "As the owner, your change applies at once and is recorded in the audit log." : "A change needs a second Committee member to approve it."}</p>
             <label htmlFor="freason">Reason</label>
             <input id="freason" name="reason" type="text" required maxLength={300} placeholder={m.is_financial ? "For example: removed from the financial list of 2 Dec" : "For example: dues receipt seen on 2 Dec"} />
-            <div className="actions"><button className="btn secondary" type="submit">Request change to {m.is_financial ? "not financial" : "financial"}</button></div>
+            <div className="actions"><button className="btn secondary" type="submit">{owner ? "Change" : "Request change"} to {m.is_financial ? "not financial" : "financial"}</button></div>
           </form>
         ) : <p>This member is currently <strong>{m.is_financial ? "financial" : "not financial"}</strong>.</p>}
       </div>

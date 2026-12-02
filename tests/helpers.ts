@@ -4,7 +4,7 @@ import type { Election } from "@/lib/elections";
 import type { MemberLite } from "@/lib/nominations";
 import { currentElection } from "@/lib/elections";
 
-const orgCols = sql`id, slug, name, short_name, time_zone, brand, terminology, contacts, otp_channel, email_from`;
+const orgCols = sql`id, slug, name, short_name, time_zone, brand, terminology, contacts, otp_channel, email_from, primary_domain`;
 
 export async function niesv() {
   const [org] = await sql<Organisation[]>`select ${orgCols} from organisations where slug = 'niesv'`;

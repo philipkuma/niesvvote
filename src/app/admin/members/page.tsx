@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
-import { getOrg, hasRole, requireStaff } from "@/lib/request";
+import { getOrg, hasRole, isOwner, requireStaff } from "@/lib/request";
 import { AdminNav } from "@/components/AdminNav";
 import { fmtDateTime } from "@/lib/time";
 import { decideFinancial, uploadMembers } from "./actions";
@@ -63,7 +63,7 @@ export default async function Members({ searchParams }: { searchParams: Promise<
                 <td className="small">To {c.new_value === "true" ? "financial" : "not financial"}</td>
                 <td className="small">{c.reason}</td>
                 <td className="small">{c.requester}</td>
-                <td>{c.requested_by !== u.id && hasRole(u, "register_officer", "returning_officer", "election_admin") ? (
+                <td>{(c.requested_by !== u.id || isOwner(u)) && hasRole(u, "register_officer", "returning_officer", "election_admin") ? (
                   <form action={decideFinancial} className="actions" style={{ marginTop: 0 }}>
                     <input type="hidden" name="member_id" value={c.member_id} /><input type="hidden" name="change_id" value={c.id} /><input type="hidden" name="back" value="list" />
                     <button className="btn small primary" name="decision" value="approve" type="submit">Approve</button>

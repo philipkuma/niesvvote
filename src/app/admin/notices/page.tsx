@@ -22,7 +22,7 @@ export default async function AdminNotices({ searchParams }: { searchParams: Pro
       <AdminNav user={u} />
       <h1>Notices, guidelines and FAQs</h1>
       {ok && OK[ok] && <div className="alert ok">{OK[ok]}</div>}
-      <p>Notices and guidelines are published only after a second person approves them. Help and FAQ content is published directly by editors. Published content cannot be edited; publish a new version instead.</p>
+      <p>Notices and guidelines are published only after a second person approves them; the owner can publish directly. Help and FAQ content is published directly by editors. Published content cannot be edited; publish a new version instead.</p>
       <div className="actions"><Link className="btn primary" href="/admin/notices/new">New notice</Link></div>
       <div className="tablewrap" style={{ marginTop: 12 }}>
         <table>
