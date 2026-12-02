@@ -72,11 +72,11 @@ describe("notices maker-checker", () => {
     expect((await publicNotices(org.id)).some((x) => x.id === n.id)).toBe(false);
   });
 
-  it("seeds the published guidelines and keeps FAQs as drafts", async () => {
+  it("seeds the published guidelines and the published help content", async () => {
     const { org } = await niesv();
     const pub = await publicNotices(org.id, ["guideline", "faq"]);
     expect(pub.filter((n) => n.kind === "guideline")).toHaveLength(1);
-    expect(pub.filter((n) => n.kind === "faq")).toHaveLength(0);
+    expect(pub.filter((n) => n.kind === "faq" && n.sort_order >= 10).length).toBeGreaterThanOrEqual(17);
   });
 });
 
