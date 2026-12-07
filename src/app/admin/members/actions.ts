@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { clientIp, getOrg, isOwner, requireStaff } from "@/lib/request";
 import { importMembers } from "@/lib/members-import";
+import { financialCutoff } from "@/lib/elections";
 import { audit } from "@/lib/audit";
 import { decideFinancialChange, MemberAdminError, requestFinancialChange, updateContact } from "@/lib/member-admin";
 
@@ -19,7 +20,9 @@ export async function uploadMembers(fd: FormData) {
   const text = await file.text();
   let reportId: string;
   try {
-    const r = await importMembers(org.id, text, { dryRun: !apply, actor: u.full_name, actorId: u.id, markAbsentNonFinancial: markAbsent });
+    const cutoff = await financialCutoff(org.id);
+    const r = await importMembers(org.id, text, { dryRun: !apply, actor: u.full_name, actorId: u.id, markAbsentNonFinancial: markAbsent,
+      contactsOnly: !!cutoff && new Date() > cutoff });
     const [row] = await sql<{ id: string }[]>`
       insert into import_reports (organisation_id, staff_id, file_name, file_sha256, dry_run, report)
       values (${org.id}, ${u.id}, ${file.name.slice(0, 200)}, ${r.fileSha256}, ${!apply}, ${sql.json(r as never)}) returning id`;

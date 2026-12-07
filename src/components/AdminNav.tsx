@@ -15,6 +15,7 @@ export async function AdminNav({ user }: { user: Staff }) {
   const links = [
     { href: "/admin", label: "Dashboard" },
     { href: "/admin/members", label: "Members" },
+    { href: "/admin/register", label: "Register" },
     { href: "/admin/notices", label: "Notices" },
     { href: "/admin/announcements", label: "Announcements" },
     ...(e?.fee.required ? [{ href: "/admin/fees", label: "Fees" }] : []),

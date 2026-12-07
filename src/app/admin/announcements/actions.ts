@@ -18,7 +18,7 @@ export async function newAnnouncement(fd: FormData) {
   const u = await requireStaff(...ROLES);
   let id: string;
   try {
-    ({ id } = await createBroadcast(org.id, u.id, String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), await clientIp()));
+    ({ id } = await createBroadcast(org.id, u.id, String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), await clientIp(), fd.get("audience") === "voters" ? "voters" : "members"));
   } catch (err) {
     if (err instanceof BroadcastError) redirect(`/admin/announcements/new?e=${encodeURIComponent(err.message)}`);
     throw err;

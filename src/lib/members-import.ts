@@ -86,19 +86,22 @@ export type ImportReport = {
   errors: Array<{ line: number; problem: string }>;
   warnings: Array<{ line: number; problem: string }>;
   sharedEmails: string[]; sharedPhones: string[];
+  contactsOnly?: boolean;
 };
 
 export async function importMembers(
   orgId: string, csvText: string,
-  opts: { dryRun?: boolean; actor?: string; actorId?: string; markAbsentNonFinancial?: boolean; asOf?: string } = {},
+  opts: { dryRun?: boolean; actor?: string; actorId?: string; markAbsentNonFinancial?: boolean; asOf?: string; contactsOnly?: boolean } = {},
 ): Promise<ImportReport> {
+  // After the financial-status cut-off an import may only correct contact details: no member is added and no status changes.
+  if (opts.contactsOnly) opts = { ...opts, markAbsentNonFinancial: false };
   const fileSha256 = sha256Hex(csvText);
   const [head = [], ...body] = parseCsv(csvText);
   const idx = mapHeader(head);
   for (const r of ["membership_id", "full_name"]) if (idx[r] === undefined) throw new Error(`Missing required column: ${r}`);
   const asOf = opts.asOf ?? new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
 
-  const report: ImportReport = { fileSha256, rows: body.length, inserted: 0, updated: 0, unchanged: 0, financialChanges: 0, errors: [], warnings: [], sharedEmails: [], sharedPhones: [] };
+  const report: ImportReport = { fileSha256, rows: body.length, inserted: 0, updated: 0, unchanged: 0, financialChanges: 0, errors: [], warnings: [], sharedEmails: [], sharedPhones: [], contactsOnly: !!opts.contactsOnly };
   const seen = new Set<string>();
   const emailCount = new Map<string, number>(), phoneCount = new Map<string, number>();
   type Rec = { line: number; membership_no: string; title: string | null; first_name: string; last_name: string; other_names: string | null;
@@ -145,7 +148,9 @@ export async function importMembers(
       select id, membership_no, is_financial, email, phone, first_name, last_name, grade, branch, status
       from members where organisation_id = ${orgId} for update`) existing.set(o.membership_no, o);
 
-    const fresh = recs.filter((r) => !existing.has(r.membership_no));
+    const fresh = opts.contactsOnly ? [] : recs.filter((r) => !existing.has(r.membership_no));
+    if (opts.contactsOnly) for (const r of recs) if (!existing.has(r.membership_no))
+      report.warnings.push({ line: r.line, problem: `${r.membership_no} not added: the financial-status cut-off has passed` });
     for (let i = 0; i < fresh.length; i += 500) {
       const rows = fresh.slice(i, i + 500).map((r) => ({
         organisation_id: orgId, membership_no: r.membership_no, title: r.title, first_name: r.first_name, last_name: r.last_name,
@@ -160,12 +165,13 @@ export async function importMembers(
     for (const r of recs) {
       const old = existing.get(r.membership_no);
       if (!old) continue;
+      if (opts.contactsOnly) { r.is_financial = old.is_financial; r.status = old.status; }
       const changed = old.is_financial !== r.is_financial || old.email !== r.email || old.phone !== r.phone || old.first_name !== r.first_name ||
         old.last_name !== r.last_name || old.grade !== r.grade || old.branch !== r.branch || old.status !== r.status;
       if (!changed) { report.unchanged++; continue; }
       await tx`update members set title = ${r.title}, first_name = ${r.first_name}, last_name = ${r.last_name}, other_names = ${r.other_names},
         email = ${r.email}, phone = ${r.phone}, grade = ${r.grade}, branch = ${r.branch}, is_financial = ${r.is_financial},
-        financial_as_of = ${r.financial_as_of}, status = ${r.status}, attributes = ${tx.json(r.attributes)}, updated_at = now()
+        financial_as_of = coalesce(${opts.contactsOnly ? null : r.financial_as_of}::date, financial_as_of), status = ${r.status}, attributes = ${tx.json(r.attributes)}, updated_at = now()
         where id = ${old.id}`;
       if (old.is_financial !== r.is_financial) {
         report.financialChanges++;

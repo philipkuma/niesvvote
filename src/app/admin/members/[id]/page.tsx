@@ -23,6 +23,7 @@ const ERR: Record<string, string> = {
   self: "You requested this change, so another Committee member must approve it.",
   state: "That change is no longer awaiting approval.",
   missing: "Member not found.",
+  cutoff: "The financial-status cut-off has passed. Once the register is frozen, use a register exception on the Voter register page.",
 };
 const FIELD: Record<string, string> = { email: "Email", phone: "Telephone", is_financial: "Financial status" };
 const val = (f: string, v: string | null) => (f === "is_financial" ? (v === "true" ? "Financial" : "Not financial") : v || "(none)");

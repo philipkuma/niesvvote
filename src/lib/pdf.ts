@@ -5,6 +5,10 @@ import type { Election, FormField } from "./elections";
 import { prefillValue, type MemberLite, type NominationForm } from "./nominations";
 import type { Organisation } from "./tenant";
 
+/** Standard PDF fonts cover Latin-1 only: strip accents (e.g. Yoruba tone marks) and replace anything else. */
+export const safe = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+  .replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+
 const A4: [number, number] = [595.28, 841.89];
 const M = 50;
 
@@ -19,7 +23,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   let line = "";
   for (const w of words) {
     const t = line ? `${line} ${w}` : w;
-    if (font.widthOfTextAtSize(t, size) > width && line) { lines.push(line); line = w; } else line = t;
+    if (font.widthOfTextAtSize(safe(t), size) > width && line) { lines.push(line); line = w; } else line = t;
   }
   if (line) lines.push(line);
   return lines;
@@ -44,7 +48,7 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
     const size = opts.size ?? 10;
     for (const line of wrap(t, opts.f ?? font, size, W)) {
       ensure(size + 4);
-      page.drawText(line, { x: M, y: y - size, size, font: opts.f ?? font, color: opts.color ?? rgb(0.1, 0.1, 0.1) });
+      page.drawText(safe(line), { x: M, y: y - size, size, font: opts.f ?? font, color: opts.color ?? rgb(0.1, 0.1, 0.1) });
       y -= size + 4;
     }
     y -= opts.gap ?? 0;
@@ -55,17 +59,17 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
       const lines = wrap(f.label, font, 10, W - 24);
       ensure(lines.length * 14 + 8);
       page.drawRectangle({ x: M, y: y - 12, width: 11, height: 11, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 1 });
-      lines.forEach((l, i) => page.drawText(l, { x: M + 20, y: y - 10 - i * 14, size: 10, font }));
+      lines.forEach((l, i) => page.drawText(safe(l), { x: M + 20, y: y - 10 - i * 14, size: 10, font }));
       y -= lines.length * 14 + 8;
       return;
     }
     const h = f.type === "textarea" ? 60 : 22;
     const labelLines = wrap(f.label + (f.required ? " *" : ""), bold, 9, W);
     ensure(h + 8 + labelLines.length * 12);
-    labelLines.forEach((l, i) => page.drawText(l, { x: M, y: y - 10 - i * 12, size: 9, font: bold, color: rgb(0.25, 0.25, 0.25) }));
+    labelLines.forEach((l, i) => page.drawText(safe(l), { x: M, y: y - 10 - i * 12, size: 9, font: bold, color: rgb(0.25, 0.25, 0.25) }));
     y -= 2 + labelLines.length * 12;
     page.drawRectangle({ x: M, y: y - h, width: W, height: h, borderColor: rgb(0.6, 0.6, 0.6), borderWidth: 0.75 });
-    if (value) page.drawText(value, { x: M + 6, y: y - 15, size: 10, font });
+    if (value) page.drawText(safe(value), { x: M + 6, y: y - 15, size: 10, font });
     y -= h + 8;
   };
 
@@ -94,7 +98,7 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
     ensure(40);
     y -= 6;
     page.drawRectangle({ x: M, y: y - 18, width: W, height: 18, color: brand, opacity: 0.08 });
-    page.drawText(s.title, { x: M + 6, y: y - 13, size: 11, font: bold, color: brand });
+    page.drawText(safe(s.title), { x: M + 6, y: y - 13, size: 11, font: bold, color: brand });
     y -= 26;
     if (s.note) text(s.note, { size: 9, color: rgb(0.35, 0.35, 0.35), gap: 4 });
     for (const f of s.fields) fieldBox(f);
@@ -106,8 +110,8 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
     y -= 10;
     page.drawLine({ start: { x: M, y: y - 25 }, end: { x: M + 220, y: y - 25 }, thickness: 0.75 });
     page.drawLine({ start: { x: M + 260, y: y - 25 }, end: { x: M + W, y: y - 25 }, thickness: 0.75 });
-    page.drawText(`${who}'s signature`, { x: M, y: y - 37, size: 9, font });
-    page.drawText("Date", { x: M + 260, y: y - 37, size: 9, font });
+    page.drawText(safe(`${who}'s signature`), { x: M, y: y - 37, size: 9, font });
+    page.drawText(safe("Date"), { x: M + 260, y: y - 37, size: 9, font });
     y -= 45;
   }
 
@@ -115,11 +119,11 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
   ensure(200);
   y -= 16;
   page.drawRectangle({ x: M, y: y - 18, width: W, height: 18, color: brand, opacity: 0.08 });
-  page.drawText("Part E: For Electoral Committee use only", { x: M + 6, y: y - 13, size: 11, font: bold, color: brand });
+  page.drawText(safe("Part E: For Electoral Committee use only"), { x: M + 6, y: y - 13, size: 11, font: bold, color: brand });
   y -= 30;
   for (const label of ["Comments", "Name of screening officer", "Signature and date", "Electoral Committee's recommendation", "Chairman's remarks", "Signature and date"]) {
     ensure(26);
-    page.drawText(label, { x: M, y: y - 10, size: 9, font });
+    page.drawText(safe(label), { x: M, y: y - 10, size: 9, font });
     page.drawLine({ start: { x: M + 190, y: y - 12 }, end: { x: M + W, y: y - 12 }, thickness: 0.5, color: rgb(0.5, 0.5, 0.5) });
     y -= 24;
   }
@@ -127,7 +131,7 @@ export async function nominationPdf(org: Organisation, e: Election, positionTitl
   text("NB: Candidates are required to attach passport photographs of their sponsors, co-sponsors and election agents.", { size: 9, f: bold });
 
   pages.forEach((p, i) => {
-    p.drawText(`${org.short_name} | ${form.serial_no} | Page ${i + 1} of ${pages.length}`, {
+    p.drawText(safe(`${org.short_name} | ${form.serial_no} | Page ${i + 1} of ${pages.length}`), {
       x: M, y: 25, size: 8, font, color: rgb(0.4, 0.4, 0.4),
     });
   });

@@ -3,6 +3,12 @@
 import { sql } from "./db";
 import { audit } from "./audit";
 import { cleanPhone, normaliseEmail } from "./members-import";
+import { financialCutoff } from "./elections";
+
+async function assertBeforeCutoff(orgId: string, now = new Date()) {
+  const c = await financialCutoff(orgId);
+  if (c && now > c) throw new MemberAdminError("cutoff", "The financial-status cut-off has passed. After the register is frozen, use a register exception on the Voter register page.");
+}
 
 export class MemberAdminError extends Error {
   constructor(public code: string, message: string) { super(message); }
@@ -89,6 +95,7 @@ export async function requestFinancialChange(
   orgId: string, staffId: string, memberId: string, makeFinancial: boolean, reason: string, ip: string | null, owner = false,
 ): Promise<"pending" | "applied"> {
   if (!reason.trim()) throw new MemberAdminError("reason", "Give a reason, for example the receipt or list the change is based on.");
+  await assertBeforeCutoff(orgId);
   return sql.begin(async (tx) => {
     const [m] = await tx<{ is_financial: boolean }[]>`select is_financial from members where id = ${memberId} and organisation_id = ${orgId} for update`;
     if (!m) throw new MemberAdminError("missing", "Member not found.");
@@ -117,6 +124,7 @@ export async function requestFinancialChange(
 }
 
 export async function decideFinancialChange(orgId: string, staffId: string, changeId: string, approve: boolean, ip: string | null, owner = false) {
+  if (approve) await assertBeforeCutoff(orgId);
   await sql.begin(async (tx) => {
     const [c] = await tx<{ id: string; member_id: string; requested_by: string | null; new_value: string; state: string }[]>`
       select id, member_id, requested_by, new_value, state from member_status_changes

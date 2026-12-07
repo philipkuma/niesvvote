@@ -5,7 +5,7 @@ import { AdminNav } from "@/components/AdminNav";
 import { SendProgress } from "@/components/SendProgress";
 import { fmtDateTime } from "@/lib/time";
 import { BODY_HINT, renderHtml } from "@/lib/email-render";
-import { audienceSize, emailBrand, failedDeliveries, getBroadcast, progress, senderFor } from "@/lib/broadcasts";
+import { AUDIENCE_LABEL, audienceSize, emailBrand, failedDeliveries, getBroadcast, progress, senderFor } from "@/lib/broadcasts";
 import { saveAnnouncement, startAnnouncement, testAnnouncement } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function Announcement({ params, searchParams }: { params: P
   if (!b) notFound();
   const canEdit = u.roles.some((r) => ["org_owner", "election_admin", "content_editor"].includes(r));
   const owner = isOwner(u);
-  const [aud, prog, failed] = await Promise.all([audienceSize(org.id), progress(b.id), b.state === "sent" ? failedDeliveries(b.id) : Promise.resolve([])]);
+  const [aud, prog, failed] = await Promise.all([audienceSize(org.id, b.audience), progress(b.id), b.state === "sent" ? failedDeliveries(b.id) : Promise.resolve([])]);
   const tested = !!b.test_sent_at && b.test_sent_at >= b.edited_at;
   const from = senderFor(org);
   const preview = renderHtml(b.subject, b.body, emailBrand(org));
@@ -40,7 +40,7 @@ export default async function Announcement({ params, searchParams }: { params: P
 
       <div className="card small">
         <p style={{ margin: 0 }}><strong>From:</strong> {from.name} &lt;{from.address}&gt; · <strong>Replies to:</strong> {org.contacts.email ?? "(none)"}</p>
-        <p style={{ margin: "6px 0 0" }}><strong>To:</strong> {aud.addresses.toLocaleString("en-NG")} member email addresses, one email each</p>
+        <p style={{ margin: "6px 0 0" }}><strong>To:</strong> {AUDIENCE_LABEL[b.audience]}: {aud.addresses.toLocaleString("en-NG")} email addresses, one email each</p>
         {b.test_sent_at && <p style={{ margin: "6px 0 0" }}><strong>Last test:</strong> {b.test_sent_to}, {fmtDateTime(b.test_sent_at, org.time_zone)}{tested ? "" : " (before the latest edit)"}</p>}
         {b.started_at && <p style={{ margin: "6px 0 0" }}><strong>Sending started:</strong> {fmtDateTime(b.started_at, org.time_zone)}{b.finished_at ? `; finished ${fmtDateTime(b.finished_at, org.time_zone)}` : ""}</p>}
       </div>

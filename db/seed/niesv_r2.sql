@@ -15,3 +15,8 @@ update elections e set nomination_form = e.nomination_form || jsonb_build_object
 ]'::jsonb))
 from organisations o
 where o.id = e.organisation_id and o.slug = 'niesv' and e.slug = '1vp-by-election-2027';
+
+-- R3: the financial-status cut-off defaults to the end of the register publication period, so members can
+-- inspect the provisional register and ask for corrections before status is fixed. To be confirmed by the Committee.
+update elections e set financial_cutoff_at = coalesce(e.financial_cutoff_at, '2027-01-14 23:59:59+01'), register_publication = 'members'
+from organisations o where o.id = e.organisation_id and o.slug = 'niesv' and e.slug = '1vp-by-election-2027';

@@ -1,11 +1,11 @@
-import { sql } from "./db";
+import { sql, type Tx } from "./db";
 import { audit } from "./audit";
 import type { Organisation } from "./tenant";
 import { renderHtml, renderText, type EmailBrand } from "./email-render";
 import { sendEmail, sendEmailBatch } from "./notify";
 
 export type Broadcast = {
-  id: string; subject: string; body: string; state: "draft" | "sending" | "sent"; created_by: string | null; edited_at: Date;
+  id: string; subject: string; body: string; state: "draft" | "sending" | "sent"; audience: Audience; created_by: string | null; edited_at: Date;
   test_sent_to: string | null; test_sent_at: Date | null; started_by: string | null; started_at: Date | null; finished_at: Date | null; created_at: Date;
 };
 export type Progress = { total: number; sent: number; failed: number; remaining: number; done: boolean };
@@ -41,21 +41,33 @@ export async function getBroadcast(orgId: string, id: string) {
   return b ?? null;
 }
 
-/** Distinct email addresses of active members: the audience of every broadcast. */
-export async function audienceSize(orgId: string) {
-  const [r] = await sql<{ addresses: number; members: number }[]>`
-    select count(distinct lower(trim(email)))::int addresses, count(*)::int members from members
-    where organisation_id = ${orgId} and status = 'active' and coalesce(trim(email), '') <> ''`;
+export type Audience = "members" | "voters";
+export const AUDIENCE_LABEL: Record<Audience, string> = { members: "Every active member with an email address", voters: "Voters only: members on the frozen voter register" };
+
+/** The members an announcement goes to. "voters" needs a frozen register; it uses each voter's current email. */
+function audienceMembers(tx: Tx, orgId: string, audience: Audience) {
+  return audience === "voters"
+    ? tx`select m.id, m.email, m.membership_no from members m join voter_register_entries v on v.member_id = m.id
+         join voter_registers r on r.id = v.register_id and r.state = 'frozen' and r.organisation_id = ${orgId}
+         where m.organisation_id = ${orgId} and v.removed_by_exception is null and coalesce(trim(m.email), '') <> ''`
+    : tx`select m.id, m.email, m.membership_no from members m where m.organisation_id = ${orgId} and m.status = 'active' and coalesce(trim(m.email), '') <> ''`;
+}
+
+/** Distinct email addresses in the audience. */
+export async function audienceSize(orgId: string, audience: Audience = "members", tx: Tx = sql) {
+  const [r] = await tx<{ addresses: number; members: number }[]>`
+    select count(distinct lower(trim(a.email)))::int addresses, count(*)::int members from (${audienceMembers(tx, orgId, audience)}) a`;
   return r;
 }
 
-export async function createBroadcast(orgId: string, staffId: string, subject: string, body: string, ip: string | null) {
+export async function createBroadcast(orgId: string, staffId: string, subject: string, body: string, ip: string | null, audience: Audience = "members") {
   if (!subject.trim() || !body.trim()) throw new BroadcastError("Enter a subject and a message.");
+  if (audience !== "members" && audience !== "voters") throw new BroadcastError("Choose who receives it.");
   return sql.begin(async (tx) => {
-    const [b] = await tx<{ id: string }[]>`insert into broadcasts (organisation_id, subject, body, created_by)
-      values (${orgId}, ${subject.trim()}, ${body}, ${staffId}) returning id`;
+    const [b] = await tx<{ id: string }[]>`insert into broadcasts (organisation_id, subject, body, created_by, audience)
+      values (${orgId}, ${subject.trim()}, ${body}, ${staffId}, ${audience}) returning id`;
     await audit({ organisationId: orgId, actorType: "staff", actorId: staffId, action: "broadcast.created", targetType: "broadcast", targetId: b.id,
-      detail: { subject: subject.trim() }, ip }, tx);
+      detail: { subject: subject.trim(), audience }, ip }, tx);
     return b;
   });
 }
@@ -95,19 +107,20 @@ export async function startBroadcast(orgId: string, staffId: string, id: string,
     if (!b) throw new BroadcastError("Announcement not found.");
     if (b.state !== "draft") throw new BroadcastError("This announcement has already been sent.");
     if (!b.test_sent_at || b.test_sent_at < b.edited_at) throw new BroadcastError("Send yourself a test of the final text first.");
-    const [{ n }] = await tx<{ n: number }[]>`
-      select count(distinct lower(trim(email)))::int n from members
-      where organisation_id = ${orgId} and status = 'active' and coalesce(trim(email), '') <> ''`;
+    if (b.audience === "voters") {
+      const [f] = await tx`select 1 from voter_registers where organisation_id = ${orgId} and state = 'frozen'`;
+      if (!f) throw new BroadcastError("Voters-only announcements can be sent once the voter register is frozen.");
+    }
+    const { addresses: n } = await audienceSize(orgId, b.audience, tx);
     if (confirmCount !== n) throw new BroadcastError(`Type the number of recipients (${n.toLocaleString("en-NG")}) to confirm.`);
     await tx`
       insert into broadcast_deliveries (broadcast_id, organisation_id, email, member_id)
-      select distinct on (lower(trim(email))) ${id}::uuid, ${orgId}::uuid, lower(trim(email)), id from members
-      where organisation_id = ${orgId} and status = 'active' and coalesce(trim(email), '') <> ''
-      order by lower(trim(email)), membership_no
+      select distinct on (lower(trim(a.email))) ${id}::uuid, ${orgId}::uuid, lower(trim(a.email)), a.id from (${audienceMembers(tx, orgId, b.audience)}) a
+      order by lower(trim(a.email)), a.membership_no
       on conflict do nothing`;
     await tx`update broadcasts set state = 'sending', started_by = ${staffId}, started_at = now() where id = ${id}`;
     await audit({ organisationId: orgId, actorType: "staff", actorId: staffId, action: "broadcast.started", targetType: "broadcast", targetId: id,
-      detail: { subject: b.subject, recipients: n }, ip }, tx);
+      detail: { subject: b.subject, recipients: n, audience: b.audience }, ip }, tx);
     return n;
   });
 }

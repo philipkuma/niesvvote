@@ -27,6 +27,7 @@ export type Election = {
   nomination_mode: "online" | "download_upload" | "both";
   fee: FeeConfig;
   candidate_eligibility: { must_be_financial?: boolean; grades?: string[] };
+  financial_cutoff_at?: Date | null; register_publication?: "self_check" | "members" | "public";
   nomination_form: { sections: FormSection[]; attachments?: FileSpec[]; sponsor_eligibility?: { grades?: string[]; must_be_financial?: boolean } };
 };
 
@@ -43,7 +44,7 @@ export type Position = {
 /** The organisation's current election: the most recent one that is not archived. */
 export async function currentElection(orgId: string, tx: Tx = sql): Promise<Election | null> {
   const [e] = await tx<Election[]>`
-    select id, organisation_id, slug, title, description, status, nomination_mode, fee, candidate_eligibility, nomination_form
+    select id, organisation_id, slug, title, description, status, nomination_mode, fee, candidate_eligibility, nomination_form, financial_cutoff_at, register_publication
     from elections where organisation_id = ${orgId} and status <> 'archived'
     order by created_at desc limit 1`;
   return e ?? null;
@@ -51,7 +52,7 @@ export async function currentElection(orgId: string, tx: Tx = sql): Promise<Elec
 
 export async function electionById(orgId: string, id: string, tx: Tx = sql): Promise<Election | null> {
   const [e] = await tx<Election[]>`
-    select id, organisation_id, slug, title, description, status, nomination_mode, fee, candidate_eligibility, nomination_form
+    select id, organisation_id, slug, title, description, status, nomination_mode, fee, candidate_eligibility, nomination_form, financial_cutoff_at, register_publication
     from elections where organisation_id = ${orgId} and id = ${id}`;
   return e ?? null;
 }
@@ -81,4 +82,10 @@ export function draftingCloses(pos: Position, ph: Phase[]): Date | null {
   if (pos.is_consequential && pos.nomination_closes_at) return pos.nomination_closes_at;
   const sub = ph.find((x) => x.code === "nomination_submission");
   return sub?.ends_at ?? pos.nomination_closes_at ?? null;
+}
+
+/** After the financial-status cut-off no member's financial status changes except by a register exception. */
+export async function financialCutoff(orgId: string, tx: Tx = sql): Promise<Date | null> {
+  const [r] = await tx<{ c: Date | null }[]>`select financial_cutoff_at as c from elections where organisation_id = ${orgId} and status <> 'archived' order by created_at desc limit 1`;
+  return r?.c ?? null;
 }

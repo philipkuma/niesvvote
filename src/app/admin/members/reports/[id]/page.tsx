@@ -30,6 +30,7 @@ export default async function Report({ params }: { params: Promise<{ id: string 
           : <>{r.inserted} added, {r.updated} updated, {r.unchanged} unchanged, {r.financialChanges} financial-status changes logged
               {r.markedNonFinancial !== undefined ? `, ${r.markedNonFinancial} members not on the list marked not financial` : ""}.</>}
       </div>
+      {r.contactsOnly && <div className="alert warn">The financial-status cut-off had passed, so this import only corrected contact details. No member was added and no financial status changed.</div>}
       <div className="grid two">
         <div className="card"><h3 style={{ marginTop: 0 }}>Rejected rows ({r.errors.length})</h3>
           {r.errors.length === 0 ? <p className="muted">None.</p> : <ul className="small">{r.errors.slice(0, 200).map((x, i) => <li key={i}>Line {x.line}: {x.problem}</li>)}</ul>}

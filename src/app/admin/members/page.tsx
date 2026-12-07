@@ -51,7 +51,7 @@ export default async function Members({ searchParams }: { searchParams: Promise<
       </div>
 
       {ok && <div className="alert ok" role="status">{ok === "approved" ? "Change approved and applied." : "Change rejected. The record is unchanged."}</div>}
-      {e && (e === "self" || e === "state") && <div className="alert bad" role="alert">{e === "self" ? "You requested that change, so another Committee member must approve it." : "That change is no longer awaiting approval."}</div>}
+      {e && (e === "self" || e === "state" || e === "cutoff") && <div className="alert bad" role="alert">{e === "self" ? "You requested that change, so another Committee member must approve it." : e === "cutoff" ? "The financial-status cut-off has passed, so changes can no longer be approved." : "That change is no longer awaiting approval."}</div>}
       {pendingChanges.length > 0 && (
         <>
           <h2>Financial-status changes awaiting approval</h2>

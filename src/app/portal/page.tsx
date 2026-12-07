@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
 import { requestForm } from "./actions";
 import { sponsorRequests } from "@/lib/submission";
+import { registerStatus } from "@/lib/register";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const blocks = e ? candidateIssuanceBlocks(e, m) : [];
   const err = memberError(errCode);
   const requests = await sponsorRequests(org.id, m.id);
+  const reg = e ? await registerStatus(e.id, m.id) : { frozen: false, onRegister: false };
+  const showRegister = !!e && e.register_publication !== "self_check";
   const waiting = requests.filter((r) => r.state === "pending" && r.form_state === "awaiting_sponsors");
 
   const voting = ph.find((p) => p.code === "voting");
@@ -62,13 +65,18 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
           <div className="grid two">
             <div className="card">
               <h3>Voting</h3>
-              {m.is_financial ? (
+              {reg.frozen ? (
+                reg.onRegister
+                  ? <p>You are on the <strong>final voter register</strong>, so you can vote.{voting?.starts_at && <> Voting is online from <strong>{fmtDateTime(voting.starts_at, org.time_zone)}</strong> to <strong>{fmtDateTime(voting.ends_at, org.time_zone)}</strong>.</>}</p>
+                  : <p>You are not on the final voter register, so you cannot vote in this election. If you believe this is wrong, contact the Electoral Committee.</p>
+              ) : m.is_financial ? (
                 <p>You are on the list of financial members, so you can vote.
                   {voting?.starts_at && <> Voting is online from <strong>{fmtDateTime(voting.starts_at, org.time_zone)}</strong> to <strong>{fmtDateTime(voting.ends_at, org.time_zone)}</strong>.</>}
                   {" "}The Electoral Committee will send voting instructions before then.</p>
               ) : (
                 <p>Your record does not show you as a professional financial member, so you are not on the list of voters. If you have paid your dues, contact the Electoral Committee to have your record checked.</p>
               )}
+              {showRegister && <p className="small"><Link href="/register">View the voter register</Link></p>}
             </div>
             <div className="card">
               <h3>Standing for office</h3>

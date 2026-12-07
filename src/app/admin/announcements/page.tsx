@@ -22,7 +22,7 @@ export default async function Announcements() {
     <>
       <AdminNav user={u} />
       <h1>Email announcements</h1>
-      <p>Announcements are emailed to every active member with an email address: {aud.addresses.toLocaleString("en-NG")} addresses ({aud.members.toLocaleString("en-NG")} members; some share an address and receive one copy).</p>
+      <p>Announcements go either to every active member with an email address ({aud.addresses.toLocaleString("en-NG")} addresses; members who share an address receive one copy), or to voters only once the voter register is frozen.</p>
       <div className="actions"><Link className="btn primary" href="/admin/announcements/new">New announcement</Link></div>
       {rows.length > 0 && (
         <div className="tablewrap"><table>
