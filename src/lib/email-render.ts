@@ -9,7 +9,7 @@ export type EmailBrand = { orgName: string; committee: string; logoUrl: string |
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-type Block =
+export type Block =
   | { t: "h"; text: string }
   | { t: "ul"; items: string[] }
   | { t: "ol"; items: string[] }

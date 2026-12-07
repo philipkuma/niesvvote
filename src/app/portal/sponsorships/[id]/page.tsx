@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOrg, requireMember } from "@/lib/request";
-import { currentElection, phases } from "@/lib/elections";
+import { currentElection, phases, positions } from "@/lib/elections";
 import { requestForSponsor, ROLE_LABEL, submissionWindow } from "@/lib/submission";
 import { fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
@@ -17,7 +17,7 @@ export default async function SponsorshipRequest({ params, searchParams }: { par
   const e = await currentElection(org.id);
   const r = await requestForSponsor(org.id, m.id, id);
   if (!r || !e) notFound();
-  const closes = submissionWindow(await phases(org.id, e.id)).closes;
+  const closes = submissionWindow(await phases(org.id, e.id), (await positions(org.id, e.id)).find((p) => p.id === r.position_id)).closes;
   const err = memberError(errCode);
   const role = ROLE_LABEL[r.role].toLowerCase();
   const d = r.locked_data ?? {};

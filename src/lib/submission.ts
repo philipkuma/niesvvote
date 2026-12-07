@@ -7,7 +7,7 @@
 import { sql, type Tx } from "./db";
 import { audit } from "./audit";
 import { sha256Hex } from "./crypto";
-import { phases, positions, type Election, type FileSpec, type Phase } from "./elections";
+import { phases, positions, type Election, type FileSpec, type Phase, type Position } from "./elections";
 import { candidateIssuanceBlocks, missingRequired, NominationError, prefillValue, type MemberLite, type NominationForm } from "./nominations";
 import { putPrivate, sniffType } from "./storage";
 import type { Organisation } from "./tenant";
@@ -37,13 +37,15 @@ export function sponsorRules(e: Election) {
   return { grades: e.nomination_form.sponsor_eligibility?.grades ?? ["Fellow"], must_be_financial: e.nomination_form.sponsor_eligibility?.must_be_financial ?? true };
 }
 
-export function submissionWindow(ph: Phase[]) {
+/** When completed forms may be submitted and confirmed. A consequential office uses its own nomination dates. */
+export function submissionWindow(ph: Phase[], pos?: Position | null) {
+  if (pos?.is_consequential && pos.nomination_opens_at && pos.nomination_closes_at) return { opens: pos.nomination_opens_at, closes: pos.nomination_closes_at };
   const p = ph.find((x) => x.code === "nomination_submission");
   return { opens: p?.starts_at ?? null, closes: p?.ends_at ?? null };
 }
 
-function inWindow(ph: Phase[], now: Date) {
-  const w = submissionWindow(ph);
+function inWindow(ph: Phase[], now: Date, pos?: Position | null) {
+  const w = submissionWindow(ph, pos);
   return !!w.opens && !!w.closes && now >= w.opens && now <= w.closes;
 }
 
@@ -112,12 +114,13 @@ export type Readiness = {
 
 export async function readiness(org: Organisation, e: Election, form: NominationForm, m: MemberLite, now = new Date(), tx: Tx = sql): Promise<Readiness> {
   const ph = await phases(org.id, e.id, now, tx);
+  const pos = (await positions(org.id, e.id, tx)).find((p) => p.id === form.position_id);
   const data = effectiveData(e, form, m);
   const missingFields = form.mode === "online" ? missingRequired(e, form.draft_data, m) : [];
   const have = new Set((await currentFiles(form.id, tx)).map((f) => f.kind));
   const missingFiles = fileSpecs(e, form.mode).filter((f) => f.required && !have.has(f.key));
   const parties = await checkParties(org.id, e, m, data, tx);
-  const windowOpen = inWindow(ph, now);
+  const windowOpen = inWindow(ph, now, pos);
   const candidateBlocks = candidateIssuanceBlocks(e, m);
   const ready = windowOpen && !candidateBlocks.length && !missingFields.length && !missingFiles.length && parties.every((p) => !p.problems.length);
   return { missingFields, missingFiles, parties, windowOpen, candidateBlocks, ready };
@@ -186,7 +189,7 @@ export async function sendForConfirmation(org: Organisation, e: Election, m: Mem
     return { sp: sp.member!, co: co.member! };
   });
   const ph = await phases(org.id, e.id, now);
-  const closes = submissionWindow(ph).closes;
+  const closes = submissionWindow(ph, pos).closes;
   const candidate = fullName(m);
   for (const [role, s] of [["sponsor", result.sp], ["cosponsor", result.co]] as const) {
     await mailMember(org, s.email, `Please confirm: ${ROLE_LABEL[role].toLowerCase()} for ${candidate}`,
@@ -229,8 +232,8 @@ export async function sponsorRequests(orgId: string, memberId: string) {
 /** What a sponsor sees: the candidate's locked answers for one request addressed to them. */
 export async function requestForSponsor(orgId: string, memberId: string, endorsementId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(endorsementId)) return null;
-  const [r] = await sql<(Endorsement & { serial_no: string; position: string; locked_data: Record<string, unknown>; candidate: string; candidate_no: string; form_state: string })[]>`
-    select en.*, f.serial_no, p.title as position, f.locked_data, f.state as form_state, c.membership_no as candidate_no,
+  const [r] = await sql<(Endorsement & { serial_no: string; position: string; position_id: string; locked_data: Record<string, unknown>; candidate: string; candidate_no: string; form_state: string })[]>`
+    select en.*, f.serial_no, p.title as position, f.position_id, f.locked_data, f.state as form_state, c.membership_no as candidate_no,
       concat_ws(' ', c.title, nullif(c.first_name, '-'), c.last_name) as candidate
     from nomination_endorsements en join nomination_forms f on f.id = en.nomination_form_id
     join positions p on p.id = f.position_id join members c on c.id = f.member_id
@@ -244,7 +247,7 @@ export async function decideEndorsement(
 ) {
   if (!confirm && !reason.trim()) throw new NominationError("reason", "Give a short reason for declining.");
   const ph = await phases(org.id, e.id, now);
-  if (!inWindow(ph, now)) throw new NominationError("closed", "The submission period has closed.");
+  const allPos = await positions(org.id, e.id);
   const rules = sponsorRules(e);
   const out = await sql.begin(async (tx) => {
     const [en] = await tx<Endorsement[]>`select * from nomination_endorsements where id = ${endorsementId} and organisation_id = ${org.id}
@@ -253,6 +256,7 @@ export async function decideEndorsement(
     if (en.state !== "pending") throw new NominationError("decided", "You have already responded to this request.");
     const [f] = await tx<NominationForm[]>`select * from nomination_forms where id = ${en.nomination_form_id} for update`;
     if (f.state !== "awaiting_sponsors") throw new NominationError("state", "This nomination is no longer waiting for you.");
+    if (!inWindow(ph, now, allPos.find((p) => p.id === f.position_id))) throw new NominationError("closed", "The submission period has closed.");
     if (confirm) {
       if (sponsor.status !== "active" || (rules.must_be_financial && !sponsor.is_financial)
         || (rules.grades.length && !rules.grades.some((g) => g.toLowerCase() === (sponsor.grade ?? "").toLowerCase())))

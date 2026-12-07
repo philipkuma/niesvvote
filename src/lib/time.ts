@@ -40,3 +40,22 @@ export function fmtRange(start: Date | string | null, end: Date | string | null,
   if (a.m !== b.m) return `${a.d} ${a.m} – ${b.d} ${b.m} ${b.y}`;
   return `${a.d} – ${b.d} ${b.m} ${b.y}`;
 }
+
+function offsetMinutes(at: Date, tz: string): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(at).filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at.getTime()) / 60000;
+}
+
+/** A "YYYY-MM-DDTHH:mm" value from a datetime-local input, read as wall-clock time in the organisation's time zone. */
+export function wallClock(local: string, tz: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return new Date(NaN);
+  const guess = new Date(`${local}:00Z`);
+  const first = new Date(guess.getTime() - offsetMinutes(guess, tz) * 60000);
+  return new Date(guess.getTime() - offsetMinutes(first, tz) * 60000);
+}
+
+/** The value for a datetime-local input showing `d` in the organisation's time zone. */
+export function toLocalInput(d: Date, tz: string): string {
+  return new Date(d.getTime() + offsetMinutes(d, tz) * 60000).toISOString().slice(0, 16);
+}

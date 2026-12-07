@@ -78,6 +78,7 @@ export function issuanceWindow(pos: Position, ph: Phase[]): { opens: Date | null
 
 /** Window in which an issued form can be edited online or downloaded: from issuance until submission closes. */
 export function draftingCloses(pos: Position, ph: Phase[]): Date | null {
+  if (pos.is_consequential && pos.nomination_closes_at) return pos.nomination_closes_at;
   const sub = ph.find((x) => x.code === "nomination_submission");
   return sub?.ends_at ?? pos.nomination_closes_at ?? null;
 }

@@ -13,6 +13,7 @@ export type NominationForm = {
   mode: "online" | "download_upload"; state: "awaiting_fee" | "issued" | "draft" | "awaiting_sponsors" | "submitted" | "withdrawn" | "void";
   draft_data: Record<string, unknown>; issued_at: Date | null; downloaded_count: number; created_at: Date; updated_at: Date;
   sent_for_confirmation_at?: Date | null; submitted_at?: Date | null; locked_data?: Record<string, unknown> | null; submission_hash?: string | null;
+  channel?: "portal" | "email"; withdrawn_at?: Date | null; withdrawal_reason?: string | null; screening_outcome?: "eligible" | "ineligible" | null; screened_at?: Date | null;
 };
 
 export type FeePayment = {

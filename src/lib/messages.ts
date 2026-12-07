@@ -23,6 +23,11 @@ export const MEMBER_ERRORS: Record<string, string> = {
   upload_photo: "Upload the photograph as a JPG or PNG image.",
   upload_big: "The file is larger than 4 MB. Scan at a lower resolution or compress the PDF.",
   no_doc: "Choose a file to upload.",
+  withdraw_confirm: "Type WITHDRAW to confirm.",
+  final_published: "The final list has been published. Contact the Electoral Committee to withdraw.",
+  response: "Write your response.",
+  answered: "You have already responded.",
+  late: "The deadline for this response has passed. Contact the Electoral Committee.",
   declare: "Tick the declaration to continue.",
 };
 

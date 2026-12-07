@@ -18,7 +18,10 @@ export async function AdminNav({ user }: { user: Staff }) {
     { href: "/admin/notices", label: "Notices" },
     { href: "/admin/announcements", label: "Announcements" },
     ...(e?.fee.required ? [{ href: "/admin/fees", label: "Fees" }] : []),
-    { href: "/admin/nominations", label: "Nomination forms" },
+    { href: "/admin/nominations", label: "Nominations" },
+    { href: "/admin/screening", label: "Screening" },
+    { href: "/admin/cases", label: "Claims" },
+    { href: "/admin/offices", label: "Offices" },
     { href: "/admin/audit", label: "Audit log" },
   ];
   const roles = user.roles.map((r) => ROLE_NAMES[r] ?? r).join(", ");

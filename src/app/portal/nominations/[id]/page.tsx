@@ -5,9 +5,10 @@ import { currentElection, draftingCloses, phases, positions } from "@/lib/electi
 import { canEditOnline, feePaymentsForForm, formForMember, missingRequired } from "@/lib/nominations";
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
-import { saveNominationParties, submitNomination, takeBackNomination, uploadFeeProof, uploadNominationDoc } from "../../actions";
+import { answerMyClarification, saveNominationParties, submitNomination, takeBackNomination, uploadFeeProof, uploadNominationDoc, withdrawMyNomination } from "../../actions";
 import { currentFiles, endorsementsForForm, fileSpecs, NOMINATION_FILE_MB, readiness, ROLE_LABEL, submissionWindow } from "@/lib/submission";
 import { FileField } from "@/components/FileField";
+import { clarificationsForForm, finalListPublished } from "@/lib/screening";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +35,15 @@ export default async function NominationPage({ params, searchParams }: { params:
   const err = memberError(errCode);
   const available = form.state === "issued" || form.state === "draft";
   const locked = form.state === "awaiting_sponsors" || form.state === "submitted";
-  const sub = submissionWindow(ph);
+  const sub = submissionWindow(ph, pos);
   const specs = fileSpecs(e, form.mode);
   const [files, endorsements] = await Promise.all([currentFiles(form.id), endorsementsForForm(form.id)]);
   const liveEndorsements = endorsements.filter((x) => x.state === "pending" || x.state === "confirmed").sort((a, b) => a.role.localeCompare(b.role)).reverse();
   const lastDecline = endorsements.find((x) => x.state === "declined");
   const ready = available ? await readiness(org, e, form, m) : null;
+  const clarifications = await clarificationsForForm(form.id);
+  const finalOut = await finalListPublished(e.id);
+  const canWithdraw = ["issued", "draft", "awaiting_sponsors", "submitted"].includes(form.state) && !finalOut;
 
   return (
     <>
@@ -52,6 +56,8 @@ export default async function NominationPage({ params, searchParams }: { params:
       {ok === "parties" && <div className="alert ok" role="status">Saved. Check the names in the checklist below.</div>}
       {ok === "sent" && <div className="alert ok" role="status">Your form has been sent to your sponsor and co-sponsor. We have emailed them, and we will email you when they respond.</div>}
       {ok === "taken_back" && <div className="alert ok" role="status">Your form is back with you. Make your changes, then submit again.</div>}
+      {ok === "withdrawn" && <div className="alert ok" role="status">Your nomination has been withdrawn. We have emailed you a confirmation.</div>}
+      {ok === "answered" && <div className="alert ok" role="status">Your response has been sent to the Electoral Committee.</div>}
       {ok === "fee" && <div className="alert ok" role="status">Your payment details have been received. The Committee will verify them and release your form.</div>}
 
       <div className="card">
@@ -102,8 +108,37 @@ export default async function NominationPage({ params, searchParams }: { params:
         </>
       )}
 
-      <h2>Your form</h2>
-      {!available && !locked ? (
+      {form.state === "withdrawn" && (
+        <div className="alert bad" role="status">You withdrew this nomination on {form.withdrawn_at ? fmtDateTime(form.withdrawn_at, org.time_zone) : ""}.{form.withdrawal_reason ? ` Reason given: "${form.withdrawal_reason}".` : ""}</div>
+      )}
+
+      {clarifications.length > 0 && (
+        <>
+          <h2>Questions from the Electoral Committee</h2>
+          {clarifications.map((c) => (
+            <div className="card" key={c.id} style={c.state === "open" ? { borderColor: "var(--warn)" } : undefined}>
+              <p className="small muted" style={{ marginTop: 0 }}>Asked {fmtDateTime(c.asked_at, org.time_zone)} · respond by {fmtDateTime(c.respond_by, org.time_zone)}</p>
+              <p style={{ whiteSpace: "pre-wrap" }}><strong>{c.question}</strong></p>
+              {c.state === "open" && new Date() <= c.respond_by ? (
+                <form action={answerMyClarification} encType="multipart/form-data">
+                  <input type="hidden" name="form_id" value={form.id} />
+                  <input type="hidden" name="clarification_id" value={c.id} />
+                  <label htmlFor={`resp-${c.id}`}>Your response</label>
+                  <textarea id={`resp-${c.id}`} name="response" required maxLength={5000} />
+                  <label htmlFor={`file-${c.id}`}>Supporting document <span className="hint">Optional. PDF, JPG or PNG, up to {NOMINATION_FILE_MB} MB</span></label>
+                  <input id={`file-${c.id}`} name="file" type="file" accept="application/pdf,image/jpeg,image/png" />
+                  <div className="actions"><button className="btn primary" type="submit">Send response</button></div>
+                </form>
+              ) : c.responded_at ? (
+                <><p className="small muted">Your response, {fmtDateTime(c.responded_at, org.time_zone)}:</p><p style={{ whiteSpace: "pre-wrap" }}>{c.response}</p></>
+              ) : <p className="muted">{c.state === "closed" ? "Closed by the Committee." : "The response deadline has passed."}</p>}
+            </div>
+          ))}
+        </>
+      )}
+
+      {form.state !== "withdrawn" && <h2>Your form</h2>}
+      {form.state === "withdrawn" ? null : !available && !locked ? (
         <p className="muted">Your form will be available here once the Committee verifies your payment.</p>
       ) : form.mode === "download_upload" ? (
         <div className="card">
@@ -233,6 +268,23 @@ export default async function NominationPage({ params, searchParams }: { params:
             ) : <p className="muted" style={{ marginBottom: 0 }}>The submit button appears when everything above is ticked.</p>}
           </div>
         </>
+      )}
+      {!canWithdraw && finalOut && form.state === "submitted" && (
+        <p className="small muted" style={{ marginTop: 32 }}>The final list of candidates has been published. To withdraw, write to the Electoral Committee at {org.contacts.email ?? "its email address"}.</p>
+      )}
+      {canWithdraw && (
+        <details className="card" id="withdraw" style={{ marginTop: 32 }}>
+          <summary>Withdraw this nomination</summary>
+          <form action={withdrawMyNomination}>
+            <input type="hidden" name="form_id" value={form.id} />
+            <p>Withdrawing ends your nomination for {pos.title}. It cannot be undone{form.state === "awaiting_sponsors" ? ", and your sponsors' requests are cancelled" : ""}.</p>
+            <label htmlFor="wreason">Reason <span className="hint">Optional</span></label>
+            <textarea id="wreason" name="reason" maxLength={500} style={{ minHeight: 70 }} />
+            <label htmlFor="wconfirm">Type WITHDRAW to confirm</label>
+            <input id="wconfirm" name="confirm" type="text" autoComplete="off" required style={{ maxWidth: 220 }} />
+            <div className="actions"><button className="btn secondary" type="submit">Withdraw my nomination</button></div>
+          </form>
+        </details>
       )}
     </>
   );

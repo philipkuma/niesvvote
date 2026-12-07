@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { clientIp, getOrg, requireMember, userAgent } from "@/lib/request";
-import { decideEndorsement, saveParties, sendForConfirmation, takeBack, uploadNominationFile } from "@/lib/submission";
+import { decideEndorsement, NOMINATION_FILE_MB, saveParties, sendForConfirmation, takeBack, uploadNominationFile } from "@/lib/submission";
+import { answerClarification, withdrawNomination } from "@/lib/screening";
 import { currentElection } from "@/lib/elections";
 import { formForMember, issueForm, NominationError, saveDraft, submitFeeProof } from "@/lib/nominations";
 import { putPrivate, UploadError } from "@/lib/storage";
@@ -129,4 +130,20 @@ export async function decideSponsorship(formData: FormData) {
     throw err;
   }
   redirect(`${back}?ok=${confirm ? "confirmed" : "declined"}`);
+}
+
+// ---- R2: withdrawal and clarification ----
+
+export async function withdrawMyNomination(formData: FormData) {
+  const { org, member, e, form, back } = await ownForm(formData);
+  if (String(formData.get("confirm") ?? "").trim().toUpperCase() !== "WITHDRAW") redirect(`${back}?e=withdraw_confirm#withdraw`);
+  await attempt(back, async () => withdrawNomination(org, e, member, form, String(formData.get("reason") ?? ""), await clientIp()), "withdrawn");
+}
+
+export async function answerMyClarification(formData: FormData) {
+  const { org, member, e, back } = await ownForm(formData);
+  const file = formData.get("file");
+  const buf = file instanceof File && file.size > 0 ? Buffer.from(await file.arrayBuffer()) : null;
+  if (buf && buf.length > NOMINATION_FILE_MB * 1024 * 1024) redirect(`${back}?e=upload_big`);
+  await attempt(back, async () => answerClarification(org, e, member, String(formData.get("clarification_id") ?? ""), String(formData.get("response") ?? ""), buf, await clientIp()), "answered");
 }
