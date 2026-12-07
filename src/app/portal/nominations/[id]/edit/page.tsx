@@ -28,8 +28,8 @@ export default async function EditDraft({ params, searchParams }: { params: Prom
     <>
       <Link className="back" href={`/portal/nominations/${form.id}`}>Back to form {form.serial_no}</Link>
       <h1>Nomination form: {pos.title}</h1>
-      <p className="muted">Serial no. <span className="mono">{form.serial_no}</span>. Your answers save as you type, and nothing is submitted until
-        submission opens and you confirm. Fields marked * are required.</p>
+      <p className="muted">Serial no. <span className="mono">{form.serial_no}</span>. Your answers save as you type. Nothing is sent to your sponsors
+        until you submit from the form page. Fields marked * are required.</p>
       {err && <div className="alert bad" role="alert">{err}</div>}
       {ok && <div className="alert ok" role="status">Draft saved.</div>}
       <DraftAutosave formElementId="draft-form" formId={form.id} serverUpdatedAt={new Date(form.updated_at).toISOString()}

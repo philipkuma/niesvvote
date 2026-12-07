@@ -10,8 +10,9 @@ export type MemberLite = {
 
 export type NominationForm = {
   id: string; election_id: string; position_id: string; member_id: string; serial_no: string;
-  mode: "online" | "download_upload"; state: "awaiting_fee" | "issued" | "draft" | "submitted" | "withdrawn" | "void";
+  mode: "online" | "download_upload"; state: "awaiting_fee" | "issued" | "draft" | "awaiting_sponsors" | "submitted" | "withdrawn" | "void";
   draft_data: Record<string, unknown>; issued_at: Date | null; downloaded_count: number; created_at: Date; updated_at: Date;
+  sent_for_confirmation_at?: Date | null; submitted_at?: Date | null; locked_data?: Record<string, unknown> | null; submission_hash?: string | null;
 };
 
 export type FeePayment = {

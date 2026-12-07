@@ -5,7 +5,9 @@ import { currentElection, draftingCloses, phases, positions } from "@/lib/electi
 import { canEditOnline, feePaymentsForForm, formForMember, missingRequired } from "@/lib/nominations";
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
-import { uploadFeeProof } from "../../actions";
+import { saveNominationParties, submitNomination, takeBackNomination, uploadFeeProof, uploadNominationDoc } from "../../actions";
+import { currentFiles, endorsementsForForm, fileSpecs, NOMINATION_FILE_MB, readiness, ROLE_LABEL, submissionWindow } from "@/lib/submission";
+import { FileField } from "@/components/FileField";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,13 @@ export default async function NominationPage({ params, searchParams }: { params:
   const missing = form.mode === "online" ? missingRequired(e, form.draft_data, m) : [];
   const err = memberError(errCode);
   const available = form.state === "issued" || form.state === "draft";
+  const locked = form.state === "awaiting_sponsors" || form.state === "submitted";
+  const sub = submissionWindow(ph);
+  const specs = fileSpecs(e, form.mode);
+  const [files, endorsements] = await Promise.all([currentFiles(form.id), endorsementsForForm(form.id)]);
+  const liveEndorsements = endorsements.filter((x) => x.state === "pending" || x.state === "confirmed").sort((a, b) => a.role.localeCompare(b.role)).reverse();
+  const lastDecline = endorsements.find((x) => x.state === "declined");
+  const ready = available ? await readiness(org, e, form, m) : null;
 
   return (
     <>
@@ -39,6 +48,10 @@ export default async function NominationPage({ params, searchParams }: { params:
       <p className="lede">Office of {pos.title}</p>
       {err && <div className="alert bad" role="alert">{err}</div>}
       {ok === "saved" && <div className="alert ok" role="status">Your answers have been saved.</div>}
+      {ok === "uploaded" && <div className="alert ok" role="status">Document uploaded.</div>}
+      {ok === "parties" && <div className="alert ok" role="status">Saved. Check the names in the checklist below.</div>}
+      {ok === "sent" && <div className="alert ok" role="status">Your form has been sent to your sponsor and co-sponsor. We have emailed them, and we will email you when they respond.</div>}
+      {ok === "taken_back" && <div className="alert ok" role="status">Your form is back with you. Make your changes, then submit again.</div>}
       {ok === "fee" && <div className="alert ok" role="status">Your payment details have been received. The Committee will verify them and release your form.</div>}
 
       <div className="card">
@@ -90,13 +103,28 @@ export default async function NominationPage({ params, searchParams }: { params:
       )}
 
       <h2>Your form</h2>
-      {!available ? (
+      {!available && !locked ? (
         <p className="muted">Your form will be available here once the Committee verifies your payment.</p>
       ) : form.mode === "download_upload" ? (
         <div className="card">
-          <p>Download your pre-filled form, print it, complete every section and get it signed by you, your sponsor, co-sponsor and agent.</p>
-          <div className="actions"><a className="btn primary" href={`/api/nominations/${form.id}/pdf`}>Download form (PDF)</a></div>
-          <p className="small muted">You will upload the signed copy here when submission opens{closes ? `. Submission closes ${fmtDateTime(closes, org.time_zone)}` : ""}.</p>
+          <p>Download your pre-filled form, print it, complete every section and get it signed by you, your sponsor, co-sponsor and agent. Then upload the signed scan below.</p>
+          <div className="actions"><a className="btn secondary" href={`/api/nominations/${form.id}/pdf`}>Download form (PDF)</a></div>
+          {available && (
+            <form action={saveNominationParties} style={{ marginTop: 18 }}>
+              <input type="hidden" name="form_id" value={form.id} />
+              <p className="small muted" style={{ marginTop: 0 }}>Enter the membership numbers of the people named on your signed form. Your sponsor and co-sponsor will be asked to confirm online.</p>
+              <div className="grid three">
+                {(["sponsor", "cosponsor", "agent"] as const).map((r) => (
+                  <div key={r}>
+                    <label htmlFor={`${r}_membership_no`}>{ROLE_LABEL[r]}&rsquo;s membership number</label>
+                    <input id={`${r}_membership_no`} name={`${r}_membership_no`} type="text" autoComplete="off" maxLength={30}
+                      defaultValue={String(form.draft_data[`${r}_membership_no`] ?? "")} />
+                  </div>
+                ))}
+              </div>
+              <div className="actions"><button className="btn secondary" type="submit">Save and check</button></div>
+            </form>
+          )}
         </div>
       ) : (
         <div className="card">
@@ -105,10 +133,106 @@ export default async function NominationPage({ params, searchParams }: { params:
             : <details><summary>{missing.length} required field{missing.length === 1 ? "" : "s"} still to complete</summary><ul className="small">{missing.map((x) => <li key={x}>{x}</li>)}</ul></details>}
           <div className="actions">
             {canEditOnline(form, pos, ph) && <Link className="btn primary" href={`/portal/nominations/${form.id}/edit`}>{form.state === "issued" ? "Start the form" : "Continue the form"}</Link>}
-            <a className="btn secondary" href={`/api/nominations/${form.id}/pdf`}>Download a blank copy (PDF)</a>
+            <a className="btn secondary" href={`/api/nominations/${form.id}/pdf`}>{locked ? "Download your form (PDF)" : "Download a copy (PDF)"}</a>
           </div>
-          <p className="small muted">Your answers are saved as a draft. Final submission, and confirmation by your sponsor, co-sponsor and agent, open on the submission date.</p>
         </div>
+      )}
+
+      {form.state === "submitted" && (
+        <div className="card" style={{ borderColor: "var(--ok-line, #9CC9AE)" }}>
+          <h2 style={{ marginTop: 0 }}>Nomination submitted</h2>
+          <p>Your sponsor and co-sponsor have both confirmed. The Electoral Committee will screen nominations after the closing date.</p>
+          <dl className="kv">
+            <dt>Submitted</dt><dd>{form.submitted_at ? fmtDateTime(form.submitted_at, org.time_zone) : "-"}</dd>
+            <dt>Reference</dt><dd className="mono">{form.submission_hash?.slice(0, 16).toUpperCase()}</dd>
+          </dl>
+        </div>
+      )}
+
+      {form.state === "awaiting_sponsors" && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Waiting for your sponsors</h2>
+          <p>Your form was sent for confirmation on {form.sent_for_confirmation_at ? fmtDateTime(form.sent_for_confirmation_at, org.time_zone) : "-"}. It is submitted once both confirm{closes ? <>, which must happen by <strong>{fmtDateTime(closes, org.time_zone)}</strong></> : ""}.</p>
+          <ul className="checklist">
+            {liveEndorsements.map((x) => (
+              <li key={x.id} className={x.state === "confirmed" ? "done" : ""}>
+                <strong>{ROLE_LABEL[x.role]}:</strong> {x.name} ({x.membership_no}) – {x.state === "confirmed" ? `confirmed ${x.decided_at ? fmtDateTime(x.decided_at, org.time_zone) : ""}` : "not yet confirmed"}
+              </li>
+            ))}
+          </ul>
+          <form action={takeBackNomination}>
+            <input type="hidden" name="form_id" value={form.id} />
+            <p className="small muted">Need to change something? Taking the form back cancels both requests, including any confirmation already given. You then submit again.</p>
+            <button className="btn secondary" type="submit">Take the form back to edit</button>
+          </form>
+        </div>
+      )}
+
+      {lastDecline && form.state === "draft" && (
+        <div className="alert bad" role="status">{ROLE_LABEL[lastDecline.role]} {lastDecline.name} declined on {lastDecline.decided_at ? fmtDateTime(lastDecline.decided_at, org.time_zone) : ""}: &ldquo;{lastDecline.decline_reason}&rdquo;. Name someone else or speak to them, then submit again.</div>
+      )}
+
+      {(available || locked) && specs.length > 0 && (
+        <>
+          <h2 id="documents">Documents</h2>
+          <div className="card">
+            <p className="small muted" style={{ marginTop: 0 }}>Photographs as JPG or PNG; other documents as PDF, JPG or PNG. Up to {NOMINATION_FILE_MB} MB each.</p>
+            <ul className="doclist">
+              {specs.map((s) => {
+                const f = files.find((x) => x.kind === s.key);
+                return (
+                  <li key={s.key}>
+                    <div>
+                      <strong>{s.label}</strong>{!s.required && <span className="muted"> (if applicable)</span>}
+                      {s.hint && <div className="small muted">{s.hint}</div>}
+                      <div className="small">{f
+                        ? <><span className="pill verified">Uploaded</span> <a href={`/api/nominations/${form.id}/files/${f.id}`}>View</a> · {fmtDateTime(f.uploaded_at, org.time_zone)}</>
+                        : s.required ? <span className="pill pending">Needed</span> : <span className="muted">Not uploaded</span>}</div>
+                    </div>
+                    {available && (
+                      <form action={uploadNominationDoc} encType="multipart/form-data" className="docupload">
+                        <input type="hidden" name="form_id" value={form.id} />
+                        <input type="hidden" name="kind" value={s.key} />
+                        <FileField id={`file-${s.key}`} name="file" maxMb={NOMINATION_FILE_MB} label={s.label}
+                          accept={s.accept === "image" ? "image/jpeg,image/png" : "application/pdf,image/jpeg,image/png"} />
+                        <button className="btn secondary small" type="submit">{f ? "Replace" : "Upload"}</button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      )}
+
+      {available && ready && (
+        <>
+          <h2>Submit</h2>
+          <div className="card">
+            <ul className="checklist">
+              {!ready.windowOpen && <li className="todo">Submission {sub.opens && new Date() < sub.opens ? `opens ${fmtDateTime(sub.opens, org.time_zone)}` : "is closed"}.</li>}
+              {ready.candidateBlocks.map((b) => <li key={b} className="todo">{b}</li>)}
+              {form.mode === "online" && <li className={ready.missingFields.length ? "todo" : "done"}>{ready.missingFields.length ? `${ready.missingFields.length} required field${ready.missingFields.length === 1 ? "" : "s"} to complete` : "Every required field is complete"}</li>}
+              <li className={ready.missingFiles.length ? "todo" : "done"}>{ready.missingFiles.length ? `Still to upload: ${ready.missingFiles.map((f) => f.label.toLowerCase()).join("; ")}` : "Every required document is uploaded"}</li>
+              {ready.parties.map((p) => (
+                <li key={p.role} className={p.problems.length ? "todo" : "done"}>
+                  <strong>{ROLE_LABEL[p.role]}:</strong> {p.member ? `${[p.member.title, p.member.first_name !== "-" ? p.member.first_name : null, p.member.last_name].filter(Boolean).join(" ")} (${p.member.membership_no}, ${p.member.grade ?? "no grade"})` : p.entered || "not named yet"}
+                  {p.problems.length > 0 && <div className="small">{p.problems.join(" ")}</div>}
+                </li>
+              ))}
+            </ul>
+            <p className="small muted">Sponsors must be Fellows who are financial members. The names above come from the register; check they are the people you mean.</p>
+            {ready.ready ? (
+              <form action={submitNomination}>
+                <input type="hidden" name="form_id" value={form.id} />
+                <label className="check"><input type="checkbox" name="declare" required /> I confirm the information on this form is correct, and I consent to my nomination by the sponsor and co-sponsor named above.</label>
+                <div className="actions"><button className="btn primary" type="submit">Submit and send to my sponsors</button></div>
+                <p className="small muted">Your form is locked while your sponsors respond. It counts as submitted once both confirm{closes ? `, by ${fmtDateTime(closes, org.time_zone)}` : ""}.</p>
+              </form>
+            ) : <p className="muted" style={{ marginBottom: 0 }}>The submit button appears when everything above is ticked.</p>}
+          </div>
+        </>
       )}
     </>
   );

@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
-import { clientIp, getOrg, requireMember } from "@/lib/request";
+import { clientIp, getOrg, requireMember, userAgent } from "@/lib/request";
+import { decideEndorsement, saveParties, sendForConfirmation, takeBack, uploadNominationFile } from "@/lib/submission";
 import { currentElection } from "@/lib/elections";
 import { formForMember, issueForm, NominationError, saveDraft, submitFeeProof } from "@/lib/nominations";
 import { putPrivate, UploadError } from "@/lib/storage";
@@ -65,4 +66,67 @@ export async function saveOnlineDraft(formData: FormData) {
     throw err;
   }
   redirect(`/portal/nominations/${form.id}?ok=saved`);
+}
+
+// ---- R1: documents, submission and sponsor confirmation ----
+
+async function ownForm(formData: FormData) {
+  const org = await getOrg();
+  const member = await requireMember();
+  const e = await currentElection(org.id);
+  const form = await formForMember(org.id, member.id, String(formData.get("form_id") ?? ""));
+  if (!e || !form || form.election_id !== e.id) redirect("/portal");
+  return { org, member, e, form, back: `/portal/nominations/${form.id}` };
+}
+
+async function attempt(back: string, fn: () => Promise<unknown>, ok: string) {
+  try { await fn(); } catch (err) {
+    if (err instanceof NominationError || err instanceof UploadError) redirect(`${back}?e=${err.code}`);
+    throw err;
+  }
+  redirect(`${back}?ok=${ok}`);
+}
+
+export async function uploadNominationDoc(formData: FormData) {
+  const { org, member, e, form, back } = await ownForm(formData);
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) redirect(`${back}?e=no_doc#documents`);
+  await attempt(`${back}`, async () => uploadNominationFile(org, e, member, form, String(formData.get("kind") ?? ""),
+    Buffer.from(await file.arrayBuffer()), await clientIp()), "uploaded");
+}
+
+export async function saveNominationParties(formData: FormData) {
+  const { org, member, e, form, back } = await ownForm(formData);
+  const input: Record<string, string> = {};
+  for (const [k, v] of formData.entries()) if (typeof v === "string") input[k] = v;
+  await attempt(back, async () => saveParties(org.id, e, member, form, input, await clientIp()), "parties");
+}
+
+export async function submitNomination(formData: FormData) {
+  const { org, member, e, form, back } = await ownForm(formData);
+  if (formData.get("declare") !== "on") redirect(`${back}?e=declare`);
+  await attempt(back, async () => sendForConfirmation(org, e, member, form, await clientIp()), "sent");
+}
+
+export async function takeBackNomination(formData: FormData) {
+  const { org, member, e, form, back } = await ownForm(formData);
+  await attempt(back, async () => takeBack(org, e, member, form, await clientIp()), "taken_back");
+}
+
+export async function decideSponsorship(formData: FormData) {
+  const org = await getOrg();
+  const member = await requireMember();
+  const e = await currentElection(org.id);
+  if (!e) redirect("/portal");
+  const id = String(formData.get("id") ?? "");
+  const confirm = formData.get("decision") === "confirm";
+  const back = `/portal/sponsorships/${id}`;
+  if (confirm && formData.get("declare") !== "on") redirect(`${back}?e=declare`);
+  try {
+    await decideEndorsement(org, e, member, id, confirm, String(formData.get("reason") ?? ""), await clientIp(), await userAgent());
+  } catch (err) {
+    if (err instanceof NominationError) redirect(`${back}?e=${err.code}`);
+    throw err;
+  }
+  redirect(`${back}?ok=${confirm ? "confirmed" : "declined"}`);
 }

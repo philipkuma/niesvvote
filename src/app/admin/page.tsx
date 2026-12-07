@@ -11,7 +11,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const u = await requireStaff();
   const { denied } = await searchParams;
   const e = await currentElection(org.id);
-  const [counts] = await sql<{ members: number; financial: number; no_email: number; no_contact: number; forms: number; awaiting_fee: number; pending_fees: number; pending_notices: number }[]>`
+  const [counts] = await sql<{ members: number; financial: number; no_email: number; no_contact: number; forms: number; awaiting_fee: number; submitted: number; pending_fees: number; pending_notices: number }[]>`
     select
       (select count(*)::int from members where organisation_id = ${org.id} and status = 'active') as members,
       (select count(*)::int from members where organisation_id = ${org.id} and status = 'active' and is_financial) as financial,
@@ -19,6 +19,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       (select count(*)::int from members where organisation_id = ${org.id} and status = 'active' and coalesce(email,'') = '' and coalesce(phone,'') = '') as no_contact,
       (select count(*)::int from nomination_forms where organisation_id = ${org.id}) as forms,
       (select count(*)::int from nomination_forms where organisation_id = ${org.id} and state = 'awaiting_fee') as awaiting_fee,
+      (select count(*)::int from nomination_forms where organisation_id = ${org.id} and state = 'submitted') as submitted,
       (select count(*)::int from fee_payments where organisation_id = ${org.id} and state = 'pending') as pending_fees,
       (select count(*)::int from notices where organisation_id = ${org.id} and state = 'pending_approval') as pending_notices`;
   const ph = e ? await phases(org.id, e.id) : [];
@@ -43,7 +44,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <h2>Work to do</h2>
       <div className="card">
         <div className="stats">
-          <div className="stat"><b>{counts.forms}</b><span>Nomination forms issued</span></div>
+          <a className="stat" href="/admin/nominations" style={{ textDecoration: "none" }}><b>{counts.forms}</b><span>Nomination forms issued</span></a>
+          <a className="stat" href="/admin/nominations" style={{ textDecoration: "none" }}><b>{counts.submitted}</b><span>Nominations submitted</span></a>
           <div className="stat"><b>{counts.pending_notices}</b><span>Notices awaiting approval</span></div>
           {e?.fee.required && <div className="stat"><b>{counts.pending_fees}</b><span>Fee receipts to verify</span></div>}
         </div>

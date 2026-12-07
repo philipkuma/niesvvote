@@ -16,7 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new NextResponse("Not found", { status: 404 });
   const form = await formForMember(org.id, m.id, id);
   const e = await currentElection(org.id);
-  if (!form || !e || !(form.state === "issued" || form.state === "draft")) return new NextResponse("Not found", { status: 404 });
+  if (!form || !e || !["issued", "draft", "awaiting_sponsors", "submitted"].includes(form.state)) return new NextResponse("Not found", { status: 404 });
   const pos = (await positions(org.id, e.id)).find((p) => p.id === form.position_id)!;
   const pdf = await nominationPdf(org, e, pos.title, form, m);
   await sql`update nomination_forms set downloaded_count = downloaded_count + 1, last_downloaded_at = now() where id = ${form.id}`;

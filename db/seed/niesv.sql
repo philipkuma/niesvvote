@@ -246,7 +246,7 @@ select o.id,
   {
    "key": "attachments",
    "title": "Attachments",
-   "note": "Passport photographs of your sponsor, co-sponsor and agent, and the sworn affidavit, are uploaded when submission opens.",
+   "note": "Upload the passport photographs of your sponsor, co-sponsor and agent, and your sworn affidavit, on your form page before you submit.",
    "fields": []
   }
  ]

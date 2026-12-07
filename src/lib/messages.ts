@@ -14,6 +14,16 @@ export const MEMBER_ERRORS: Record<string, string> = {
   upload_size: "The file is larger than 5 MB.",
   upload_type: "Upload a PDF, JPG or PNG file.",
   missing: "That record was not found.",
+  locked: "Your form is with your sponsors. Take it back to make changes.",
+  closed: "The submission period is not open.",
+  incomplete: "Complete everything in the checklist before submitting.",
+  reason: "Give a short reason for declining.",
+  decided: "You have already responded to this request.",
+  sponsor_ineligible: "Your membership record no longer meets the requirements for a sponsor. Contact the Electoral Committee.",
+  upload_photo: "Upload the photograph as a JPG or PNG image.",
+  upload_big: "The file is larger than 4 MB. Scan at a lower resolution or compress the PDF.",
+  no_doc: "Choose a file to upload.",
+  declare: "Tick the declaration to continue.",
 };
 
 export function memberError(code?: string) {

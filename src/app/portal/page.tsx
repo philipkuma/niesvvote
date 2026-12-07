@@ -5,11 +5,12 @@ import { allowedModes, candidateIssuanceBlocks, formsForMember } from "@/lib/nom
 import { fmtDate, fmtDateTime } from "@/lib/time";
 import { memberError } from "@/lib/messages";
 import { requestForm } from "./actions";
+import { sponsorRequests } from "@/lib/submission";
 
 export const dynamic = "force-dynamic";
 
 const STATE_LABEL: Record<string, string> = {
-  awaiting_fee: "Awaiting fee verification", issued: "Issued", draft: "Draft in progress",
+  awaiting_fee: "Awaiting fee verification", issued: "Issued", draft: "Draft in progress", awaiting_sponsors: "With your sponsors",
   submitted: "Submitted", withdrawn: "Withdrawn", void: "Void",
 };
 
@@ -28,6 +29,8 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const pos = e ? await positions(org.id, e.id) : [];
   const blocks = e ? candidateIssuanceBlocks(e, m) : [];
   const err = memberError(errCode);
+  const requests = await sponsorRequests(org.id, m.id);
+  const waiting = requests.filter((r) => r.state === "pending" && r.form_state === "awaiting_sponsors");
 
   const voting = ph.find((p) => p.code === "voting");
   const issuance = ph.find((p) => p.code === "nomination_issuance");
@@ -43,6 +46,15 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
       </div>
 
       {err && <div className="alert bad" role="alert">{err}</div>}
+
+      {waiting.length > 0 && (
+        <div className="card" style={{ borderColor: "var(--warn)", marginBottom: 24 }}>
+          <h2 style={{ marginTop: 0 }}>You have been named as a sponsor</h2>
+          <p>{waiting.map((r) => `${r.candidate} (${r.role === "sponsor" ? "sponsor" : "co-sponsor"})`).join(", ")} {waiting.length === 1 ? "is" : "are"} waiting for you to confirm or decline.</p>
+          <div className="actions"><Link className="btn primary" href={waiting.length === 1 ? `/portal/sponsorships/${waiting[0].id}` : "/portal/sponsorships"}>Review {waiting.length === 1 ? "the request" : "the requests"}</Link></div>
+        </div>
+      )}
+      {waiting.length === 0 && requests.length > 0 && <p className="small"><Link href="/portal/sponsorships">Your sponsorship responses</Link></p>}
 
       {e && (
         <>
@@ -125,7 +137,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
                             <span className="hint">
                               {mode === "online"
                                 ? "Fill in each part in the portal. Your answers save automatically as you type."
-                                : "Print, complete and sign the form, then upload a scan when submission opens."}
+                                : "Print, complete and sign the form, then upload a scan of it."}
                             </span>
                           </span>
                         </label>

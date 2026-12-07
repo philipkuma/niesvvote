@@ -284,3 +284,24 @@ details.card[open] summary { margin-bottom: 8px; }
 .savebar.offline, .savebar.signed_out { color: var(--warn); background: var(--warn-bg); }
 .savebar.closed { color: var(--bad); background: var(--bad-bg); }
 main:has(.savebar) { padding-bottom: 96px; }
+
+/* ── Submission (R1) ─────────────────────────────── */
+@media (min-width: 760px) { .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pill.submitted, .pill.confirmed { color: var(--ok); background: var(--ok-bg); border-color: #c4e0d2; }
+.pill.awaiting_sponsors, .pill.declined-soft { color: var(--warn); background: var(--warn-bg); border-color: #efdcae; }
+.pill.declined, .pill.void, .pill.cancelled { color: var(--bad); background: var(--bad-bg); border-color: #efc9c5; }
+.checklist { list-style: none; padding: 0; margin: 0 0 12px; }
+.checklist li { position: relative; padding: 10px 0 10px 32px; border-bottom: 1px solid var(--line); }
+.checklist li:last-child { border-bottom: 0; }
+.checklist li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--faint); box-sizing: border-box; }
+.checklist li.done::before { border-color: var(--ok); background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center/12px no-repeat; }
+.checklist li.todo::before { border-color: var(--warn); }
+.checklist li.todo .small { color: var(--bad); margin-top: 4px; }
+.doclist { list-style: none; padding: 0; margin: 0; }
+.doclist > li { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.doclist > li:last-child { border-bottom: 0; }
+.doclist > li > div { flex: 1 1 260px; min-width: 0; }
+.docupload { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 0 1 380px; }
+.docupload input[type=file] { flex: 1 1 200px; min-width: 0; }
+.answers dt { font-weight: 600; margin-top: 10px; }
+.answers dd { margin: 2px 0 0; white-space: pre-wrap; }

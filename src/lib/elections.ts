@@ -16,12 +16,18 @@ export type FormField = {
 };
 export type FormSection = { key: string; title: string; note?: string; fields: FormField[] };
 
+/** A document the candidate uploads before submitting. `modes` limits it to one nomination method. */
+export type FileSpec = {
+  key: string; label: string; hint?: string; accept: "image" | "document"; required?: boolean;
+  modes?: Array<"online" | "download_upload">;
+};
+
 export type Election = {
   id: string; organisation_id: string; slug: string; title: string; description: string | null; status: string;
   nomination_mode: "online" | "download_upload" | "both";
   fee: FeeConfig;
   candidate_eligibility: { must_be_financial?: boolean; grades?: string[] };
-  nomination_form: { sections: FormSection[] };
+  nomination_form: { sections: FormSection[]; attachments?: FileSpec[]; sponsor_eligibility?: { grades?: string[]; must_be_financial?: boolean } };
 };
 
 export type Phase = {
