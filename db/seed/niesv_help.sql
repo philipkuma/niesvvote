@@ -38,7 +38,7 @@ A current Council member (other than a Branch Chairman) who wishes to contest mu
 If you are a Fellow and the portal will not issue you a form, contact the Electoral Committee.$$, 21),
 
   ('How do I obtain a nomination form, and is there a fee?',
-$$Sign in, open "My portal" and choose "Obtain nomination form". Forms are issued through the portal from 30 November to 14 December 2026. There is no fee for the nomination form in this election.
+$$Sign in, open "My portal" and choose "Obtain nomination form". Forms were issued through the portal from 30 November to 6 December 2026, as set in the election timetable. Issuance has closed; forms already issued remain valid. There is no fee for the nomination form in this election.
 
 Each form has a unique serial number (for example NIESV-2027-0001). Keep it for your records.$$, 22),
 

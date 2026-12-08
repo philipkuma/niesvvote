@@ -82,7 +82,9 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
               <h3>Standing for office</h3>
               {canStand ? (
                 <p>You can obtain a nomination form for {pos.map((p) => p.title).join(" or ")}.
-                  {issuance?.ends_at && <> Forms are issued until <strong>{fmtDateTime(issuance.ends_at, org.time_zone)}</strong>.</>}</p>
+                  {issuance?.ends_at && (now > issuance.ends_at
+                    ? <> Issuing of nomination forms closed on <strong>{fmtDateTime(issuance.ends_at, org.time_zone)}</strong>.</>
+                    : <> Forms are issued until <strong>{fmtDateTime(issuance.ends_at, org.time_zone)}</strong>.</>)}</p>
               ) : isFellow ? (
                 <p>Nominations are open to Fellows who are financial members. Your record does not show you as financial, so you cannot obtain a nomination form. If you have paid your dues, contact the Electoral Committee.</p>
               ) : (
@@ -131,7 +133,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
                     {e.fee.gate === "before_submission" ? ", payable before you submit." : ". Your form is released once the Committee verifies your payment."}</p>
                 )}
                 {!canStand ? null : !open ? (
-                  <p className="muted">Nomination forms are not being issued at the moment.</p>
+                  <p className="muted">{w.closes && now > w.closes ? `Issuing of nomination forms closed on ${fmtDateTime(w.closes, org.time_zone)}.` : "Nomination forms are not being issued at the moment."}</p>
                 ) : (
                   <form action={requestForm}>
                     <input type="hidden" name="position_id" value={p.id} />
