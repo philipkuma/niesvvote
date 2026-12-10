@@ -1,6 +1,6 @@
 -- NIESV workspace and the 1st Vice President by-election (2027).
 -- Dates are from the Electoral Committee timetable and guidelines of 17 Nov 2026.
--- Issuance follows the signed timetable (30 Nov - 6 Dec 2026; closed on the owner's instruction 8 Dec 2026). Submission uses the
+-- Issuance: 30 Nov - 14 Dec 2026 (closed 6 Dec per the timetable on 8 Dec, reopened to 14 Dec on the owner's instruction 10 Dec). Submission uses the
 -- guidelines' closing date (5 Jan 2027, 11:59pm). Confirm with the Committee.
 
 insert into organisations (slug, name, short_name, primary_domain, time_zone, brand, terminology, contacts, otp_channel)
@@ -268,7 +268,7 @@ insert into election_phases (organisation_id, election_id, code, label, starts_a
 select e.organisation_id, e.election_id, v.code, v.label, v.starts_at::timestamptz, v.ends_at::timestamptz, v.note, v.ord
 from e, (values
   ('guidelines',            'Publication of election guidelines',              '2026-11-22 00:00+01', '2026-11-29 23:59:59+01', null, 1),
-  ('nomination_issuance',   'Issuance of nomination forms (via this portal)',  '2026-11-30 00:00+01', '2026-12-06 23:59:59+01', null, 2),
+  ('nomination_issuance',   'Issuance of nomination forms (via this portal)',  '2026-11-30 00:00+01', '2026-12-14 23:59:59+01', null, 2),
   ('nomination_submission', 'Submission of completed nomination forms',        '2026-12-07 00:00+01', '2027-01-05 23:59:59+01',
      'Closing date for submission of nomination forms: 5 January 2027, 11:59pm (guidelines 3(iii)).', 3),
   ('screening',             'Screening and provisional list of candidates; claims and counter-claims', '2027-01-06 00:00+01', '2027-01-11 23:59:59+01', null, 4),
