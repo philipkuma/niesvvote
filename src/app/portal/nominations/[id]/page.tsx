@@ -218,11 +218,11 @@ export default async function NominationPage({ params, searchParams }: { params:
                 return (
                   <li key={s.key}>
                     <div>
-                      <strong>{s.label}</strong>{!s.required && <span className="muted"> (if applicable)</span>}
+                      <strong>{s.label}</strong>{!s.required && <> <span className="pill draft">Optional</span></>}
                       {s.hint && <div className="small muted">{s.hint}</div>}
                       <div className="small">{f
                         ? <><span className="pill verified">Uploaded</span> <a href={`/api/nominations/${form.id}/files/${f.id}`}>View</a> · {fmtDateTime(f.uploaded_at, org.time_zone)}</>
-                        : s.required ? <span className="pill pending">Needed</span> : <span className="muted">Not uploaded</span>}</div>
+                        : s.required ? <span className="pill pending">Needed</span> : <span className="muted">Not needed to submit</span>}</div>
                     </div>
                     {available && (
                       <form action={uploadNominationDoc} encType="multipart/form-data" className="docupload">
@@ -248,8 +248,16 @@ export default async function NominationPage({ params, searchParams }: { params:
             <ul className="checklist">
               {!ready.windowOpen && <li className="todo">Submission {sub.opens && new Date() < sub.opens ? `opens ${fmtDateTime(sub.opens, org.time_zone)}` : "is closed"}.</li>}
               {ready.candidateBlocks.map((b) => <li key={b} className="todo">{b}</li>)}
-              {form.mode === "online" && <li className={ready.missingFields.length ? "todo" : "done"}>{ready.missingFields.length ? `${ready.missingFields.length} required field${ready.missingFields.length === 1 ? "" : "s"} to complete` : "Every required field is complete"}</li>}
+              {form.mode === "online" && (
+                <li className={ready.missingFields.length ? "todo" : "done"}>
+                  {ready.missingFields.length ? <>Still to complete on the form ({ready.missingFields.length}):<ul className="small" style={{ margin: "4px 0 0", paddingLeft: 18 }}>{ready.missingFields.map((x) => <li key={x}>{x}</li>)}</ul>
+                    {canEditOnline(form, pos, ph) && <Link className="small" href={`/portal/nominations/${form.id}/edit`}>Complete the form</Link>}</> : "Every required field is complete"}
+                </li>
+              )}
               <li className={ready.missingFiles.length ? "todo" : "done"}>{ready.missingFiles.length ? `Still to upload: ${ready.missingFiles.map((f) => f.label.toLowerCase()).join("; ")}` : "Every required document is uploaded"}</li>
+              {specs.filter((sp) => !sp.required).map((sp) => (
+                <li key={sp.key} className="done">{sp.label}: <strong>optional</strong>{files.some((f) => f.kind === sp.key) ? " (uploaded)" : ". You can submit without it."}</li>
+              ))}
               {ready.parties.map((p) => (
                 <li key={p.role} className={p.problems.length ? "todo" : "done"}>
                   <strong>{ROLE_LABEL[p.role]}:</strong> {p.member ? `${[p.member.title, p.member.first_name !== "-" ? p.member.first_name : null, p.member.last_name].filter(Boolean).join(" ")} (${p.member.membership_no}, ${p.member.grade ?? "no grade"})` : p.entered || "not named yet"}

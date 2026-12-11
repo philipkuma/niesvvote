@@ -72,6 +72,10 @@ describe("submission and confirmation", () => {
     r = await readiness(s.org, s.e, await reload(s), s.cand, IN_SUBMISSION);
     expect(r.parties.every((p) => p.problems.length === 0)).toBe(true);
     expect(r.ready).toBe(true);
+    // The Council resignation letter is optional: ready without it, whatever the candidate says about Council service.
+    const [{ n: letters }] = await sql`select count(*)::int n from nomination_files where nomination_form_id = ${s.form.id} and kind = 'council_resignation'`;
+    expect(letters).toBe(0);
+    expect(r.missingFiles.map((f) => f.key)).not.toContain("council_resignation");
     await expect(sendForConfirmation(s.org, s.e, s.cand, await reload(s), null, AFTER_SUBMISSION)).rejects.toMatchObject({ code: "closed" });
 
     const before = devOutbox.length;
