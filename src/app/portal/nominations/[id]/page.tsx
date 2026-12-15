@@ -42,6 +42,8 @@ export default async function NominationPage({ params, searchParams }: { params:
   const lastDecline = endorsements.find((x) => x.state === "declined");
   const ready = available ? await readiness(org, e, form, m) : null;
   const clarifications = await clarificationsForForm(form.id);
+  // A fresh key each render remounts the upload fields after every upload, clearing their "uploading" state.
+  const renderId = crypto.randomUUID();
   const finalOut = await finalListPublished(e.id);
   const canWithdraw = ["issued", "draft", "awaiting_sponsors", "submitted"].includes(form.state) && !finalOut;
 
@@ -211,7 +213,9 @@ export default async function NominationPage({ params, searchParams }: { params:
         <>
           <h2 id="documents">Documents</h2>
           <div className="card">
-            <p className="small muted" style={{ marginTop: 0 }}>Photographs as JPG or PNG; other documents as PDF, JPG or PNG. Up to {NOMINATION_FILE_MB} MB each.</p>
+            {err && ["upload_empty", "upload_size", "upload_type", "upload_photo", "upload_big", "no_doc", "locked"].includes(errCode ?? "") && <div className="alert bad" role="alert">{err}</div>}
+            {ok === "uploaded" && <div className="alert ok" role="status">Document uploaded.</div>}
+            <p className="small muted" style={{ marginTop: 0 }}><strong>Choose a file and it uploads straight away.</strong> Do one document at a time and wait for &ldquo;Uploaded&rdquo; to appear. Photographs as JPG or PNG; other documents as PDF, JPG or PNG. Up to {NOMINATION_FILE_MB} MB each.</p>
             <ul className="doclist">
               {specs.map((s) => {
                 const f = files.find((x) => x.kind === s.key);
@@ -221,16 +225,16 @@ export default async function NominationPage({ params, searchParams }: { params:
                       <strong>{s.label}</strong>{!s.required && <> <span className="pill draft">Optional</span></>}
                       {s.hint && <div className="small muted">{s.hint}</div>}
                       <div className="small">{f
-                        ? <><span className="pill verified">Uploaded</span> <a href={`/api/nominations/${form.id}/files/${f.id}`}>View</a> · {fmtDateTime(f.uploaded_at, org.time_zone)}</>
+                        ? <><span className="pill verified">Uploaded</span>{f && <span className="muted"> (choose another file to replace it)</span>} <a href={`/api/nominations/${form.id}/files/${f.id}`}>View</a> · {fmtDateTime(f.uploaded_at, org.time_zone)}</>
                         : s.required ? <span className="pill pending">Needed</span> : <span className="muted">Not needed to submit</span>}</div>
                     </div>
                     {available && (
                       <form action={uploadNominationDoc} encType="multipart/form-data" className="docupload">
                         <input type="hidden" name="form_id" value={form.id} />
                         <input type="hidden" name="kind" value={s.key} />
-                        <FileField id={`file-${s.key}`} name="file" maxMb={NOMINATION_FILE_MB} label={s.label}
+                        <FileField key={`${s.key}-${renderId}`} autoUpload id={`file-${s.key}`} name="file" maxMb={NOMINATION_FILE_MB} label={s.label}
                           accept={s.accept === "image" ? "image/jpeg,image/png" : "application/pdf,image/jpeg,image/png"} />
-                        <button className="btn secondary small" type="submit">{f ? "Replace" : "Upload"}</button>
+                        <noscript><button className="btn secondary small" type="submit">{f ? "Replace" : "Upload"}</button></noscript>
                       </form>
                     )}
                   </li>

@@ -80,12 +80,12 @@ async function ownForm(formData: FormData) {
   return { org, member, e, form, back: `/portal/nominations/${form.id}` };
 }
 
-async function attempt(back: string, fn: () => Promise<unknown>, ok: string) {
+async function attempt(back: string, fn: () => Promise<unknown>, ok: string, hash = "") {
   try { await fn(); } catch (err) {
-    if (err instanceof NominationError || err instanceof UploadError) redirect(`${back}?e=${err.code}`);
+    if (err instanceof NominationError || err instanceof UploadError) redirect(`${back}?e=${err.code}${hash}`);
     throw err;
   }
-  redirect(`${back}?ok=${ok}`);
+  redirect(`${back}?ok=${ok}${hash}`);
 }
 
 export async function uploadNominationDoc(formData: FormData) {
@@ -93,7 +93,7 @@ export async function uploadNominationDoc(formData: FormData) {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) redirect(`${back}?e=no_doc#documents`);
   await attempt(`${back}`, async () => uploadNominationFile(org, e, member, form, String(formData.get("kind") ?? ""),
-    Buffer.from(await file.arrayBuffer()), await clientIp()), "uploaded");
+    Buffer.from(await file.arrayBuffer()), await clientIp()), "uploaded", "#documents");
 }
 
 export async function saveNominationParties(formData: FormData) {

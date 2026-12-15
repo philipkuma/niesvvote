@@ -11,7 +11,7 @@ export const MEMBER_ERRORS: Record<string, string> = {
   duplicate: "A payment for this form is already awaiting verification or has been verified.",
   no_file: "Attach your payment receipt.",
   upload_empty: "The file is empty.",
-  upload_size: "The file is larger than 5 MB.",
+  upload_size: "The file is too large. Scan at a lower resolution or compress it, then try again.",
   upload_type: "Upload a PDF, JPG or PNG file.",
   missing: "That record was not found.",
   locked: "Your form is with your sponsors. Take it back to make changes.",

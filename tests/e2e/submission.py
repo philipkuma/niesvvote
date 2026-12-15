@@ -34,11 +34,11 @@ with sync_playwright() as pw:
     ok("ESV. Bello Sponsor (FLS200, Fellow)" in t, "checklist shows the sponsor's name from the register")
     ok(p.locator("button:has-text('Submit and send')").count() == 0, "no submit button while incomplete")
     # Wrong file type for a photo
-    p.set_input_files("#file-candidate_photo", "/tmp/e2efiles/pdf-as-photo.pdf"); p.click("#file-candidate_photo >> xpath=../button"); settle(p)
+    p.set_input_files("#file-candidate_photo", "/tmp/e2efiles/pdf-as-photo.pdf"); p.wait_for_url(re.compile(".*e=upload_photo.*")); settle(p)
     ok("JPG or PNG image" in p.content(), "PDF refused for a photograph")
     for k in ["candidate_photo", "sponsor_photo", "cosponsor_photo", "agent_photo"]:
-        p.set_input_files(f"#file-{k}", "/tmp/e2efiles/photo.png"); p.click(f"#file-{k} >> xpath=../button"); settle(p)
-    p.set_input_files("#file-affidavit", "/tmp/e2efiles/affidavit.pdf"); p.click("#file-affidavit >> xpath=../button"); settle(p)
+        p.set_input_files(f"#file-{k}", "/tmp/e2efiles/photo.png"); p.wait_for_url(re.compile(".*ok=uploaded.*")); settle(p)
+    p.set_input_files("#file-affidavit", "/tmp/e2efiles/affidavit.pdf"); p.wait_for_url(re.compile(".*ok=uploaded.*")); settle(p)
     ok("Every required document is uploaded" in p.inner_text("main"), "all documents uploaded")
     # Fix co-sponsor via the online form
     p.goto(B + f"/portal/nominations/{fid}/edit"); settle(p)
